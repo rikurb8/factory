@@ -1,0 +1,6 @@
+[modules.factory-dev]
+main = true
+source = ".dagger/modules/factory-dev"
+
+[modules.review]
+source = "modules/review"

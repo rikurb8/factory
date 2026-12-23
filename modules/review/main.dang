@@ -1,0 +1,58 @@
+"""
+Reviews a diff with one or more models that have no tools, so text in the diff can't make them read or run anything.
+"""
+type Review {
+  """
+  Reviews a diff. The result holds review.json (for scripts) and review.md (for people).
+  Every call asks the models again, also for a diff seen before. Fails if no model gave a usable review.
+  """
+  run(
+    """
+    The diff to review, as `git diff` or `gh pr diff` prints it.
+    """
+    diff: File!,
+    """
+    What people and earlier reviews said about the change.
+    """
+    discussion: File = null,
+    """
+    pi model ids. They miss different things, so two are better than one.
+    """
+    models: [String!]! = ["opencode-go/kimi-k3", "opencode-go/kimi-k3.1-pro"],
+    """
+    The key of the models' provider.
+    """
+    apiKey: Secret!,
+    """
+    The environment variable in which pi looks for that key.
+    """
+    apiKeyName: String! = "OPENCODE_API_KEY",
+  ): Directory! @cache(policy: FunctionCachePolicy.NEVER) {
+    let base = pi
+      .withFile("/review/review.ts", currentModule.source.file("src/review.ts"))
+      .withFile("/review/rubric.ts", rubric)
+      .withFile("/in/diff", diff)
+    let input = if (discussion == null) { base.withNewFile("/in/discussion", "") } else { base.withFile("/in/discussion", discussion) }
+    input
+      # An identical exec would be answered from the cache, also with `Never` above.
+      .withEnvVariable("RUN", Random.string)
+      .withSecretVariable(apiKeyName, apiKey)
+      .withExec(["node", "/review/review.ts", "/in", "/out"] + models)
+      .directory("/out")
+  }
+
+  let pi: Container! {
+    container.from("node:26-bookworm-slim")
+      .withExec(["npm", "install", "--global", "--ignore-scripts", "@earendil-works/pi-coding-agent@1.11.0"])
+      # Empty, so pi finds no project files.
+      .withWorkdir("/empty")
+  }
+
+  # The rubric of pi's /review command (MIT), pinned, so the factory reviews by the same rules as a review in pi.
+  let rubric: File! {
+    git("https://github.com/earendil-works/pi-review")
+      .ref("f1de050504936046c0f85b21fec0e0a93ef394eb")
+      .tree
+      .file("review.ts")
+  }
+}
