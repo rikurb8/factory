@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {combine, maxDiff, readOpinion, readRubric, reviewPrompt, toMarkdown} from './review.ts';
+
+const reply = (body: string, action = 'merge', verdict = 'correct') => `${body}\n\nPROPOSAL: ${action} - because\nVERDICT: ${verdict}\n`;
+
+test('reads the verdict and proposal, and leaves them out of the text', () => {
+  assert.deepEqual(readOpinion('a', reply('Fine.')), {model: 'a', text: 'Fine.', verdict: 'correct', proposal: {action: 'merge', why: 'because'}});
+});
+
+test('a reply that does not end in a verdict is not a review', () => {
+  assert.throws(() => readOpinion('a', "I can't help with that."));
+  assert.throws(() => readOpinion('a', ''));
+  assert.throws(() => readOpinion('a', `${reply('Fine.')}One more thing`));
+  assert.throws(() => readOpinion('a', reply('Fine.', 'approve')));
+});
+
+test('numbers findings across models and takes the most cautious proposal', () => {
+  const review = combine([
+    readOpinion('a', reply('### [P2] One\nx\n### [P3] Two\ny')),
+    readOpinion('b', reply('### [P1] Three\nz', 'request changes', 'needs attention')),
+  ]);
+  assert.deepEqual(review.titles, ['[P2] One', '[P3] Two', '[P1] Three']);
+  assert.match(review.text, /^### 3\. \[P1\] Three$/m);
+  assert.equal(review.proposal.action, 'request changes');
+  assert.equal(review.verdict, 'needs attention');
+  assert.equal(review.complete, true);
+});
+
+test('a missing model or a cut diff makes the review incomplete', () => {
+  const opinion = readOpinion('a', reply('Fine.'));
+  const missing = combine([opinion], {failed: ['b']});
+  assert.equal(missing.complete, false);
+  assert.match(toMarkdown(missing), /\*\*Incomplete:\*\*[\s\S]*The review by b did not run\./);
+  assert.equal(combine([opinion], {cut: true}).complete, false);
+});
+
+test('no review at all is an error', () => {
+  assert.throws(() => combine([], {failed: ['a']}), /no model/);
+});
+
+test('reads the rubric and cuts a long diff', () => {
+  assert.equal(readRubric('const REVIEW_RUBRIC = `Use \\`x\\`.`;\n'), 'Use `x`.');
+  assert.throws(() => readRubric('something else'));
+  const prompt = reviewPrompt({rubric: 'R', diff: 'd'.repeat(maxDiff) + 'TAIL', discussion: 'said'});
+  assert.ok(!prompt.includes('TAIL'));
+  assert.ok(prompt.includes('said'));
+});
+
+test('the markdown fits in a GitHub comment', () => {
+  const markdown = toMarkdown(combine([readOpinion('a', reply('x'.repeat(100_000)))]));
+  assert.ok(markdown.length < 65_536);
+  assert.ok(markdown.endsWith('</details>\n'));
+});

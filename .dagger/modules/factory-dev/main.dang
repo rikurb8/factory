@@ -1,0 +1,13 @@
+"""
+The factory's own checks. They live apart from modules/, so projects that install a module don't get them.
+"""
+type FactoryDev {
+  test(ws: Workspace!): Void @check {
+    container.from("node:26-bookworm-slim")
+      .withDirectory("/factory/modules", ws.directory("modules", include: ["**/*.ts"]))
+      .withWorkdir("/factory")
+      .withExec(["node", "--test", "modules/**/*.test.ts"])
+      .sync
+    null
+  }
+}
