@@ -1,0 +1,65 @@
+# Implement
+
+An agent changes a project to do a task, and you get a patch. It runs your checks, and repairs what they find up to three
+times.
+
+```sh
+dagger api call -m github.com/rikurb8/factory/modules/implement run \
+  --task task.md --source . --environment node:26-bookworm \
+  --checks 'npm ci && npm test' --api-key env://OPENCODE_API_KEY -o /tmp/change
+```
+
+- `--checks`: one command per line. They run with the agent's files, one after another.
+- `--environment`: an image with the project's tools. It needs no Node.js.
+- `--minutes`: when to stop the agent, 30 by default.
+- `--model` and `--api-key-name`: another [pi](https://github.com/earendil-works/pi) model, and the variable pi reads its
+  provider's key from.
+
+## Result
+
+- `change.patch`: every change, except to files that `.gitignore` names. `git apply` takes it.
+- `report.json`: `status`, `summary`, `checks` (`command`, `passed`, `output`) and `cost`, the session's total in dollars.
+- `report.md`: the same for people.
+- `session/`: the conversation, to go on with.
+
+| `status` | What happened | What to do |
+| --- | --- | --- |
+| `done` | The agent says so, and all checks passed | Verify and review the patch |
+| `blocked` | The task is unclear; `summary` holds the question | Answer it in a new task with the session |
+| `checks failed` | They still failed after three repairs | Look at the patch |
+| `stopped` | Out of time, or the model failed | Run it again with the session |
+
+All of these end the call well, so scripts have to read `status`. The call fails only if the agent could not start.
+
+## Go on with a session
+
+The conversation is stored with [pi-durable](https://github.com/earendil-works/pi/tree/main/packages/durable), step by
+step. The files are not in it, so give those too:
+
+```sh
+# The same task: the agent goes on where it was stopped.
+... run --task task.md --source . --patch /tmp/change/change.patch --session /tmp/change/session ...
+
+# Another task: the agent still knows what it did and why. This fixes the findings of a review.
+... run --task /tmp/review/review.md --source . --patch /tmp/change/change.patch --session /tmp/change/session ...
+```
+
+The new patch includes the old one. If the source already has the old patch, leave out `--patch`.
+
+A session belongs to the versions in `package-lock.json`: pi-durable is experimental, and a later one may not read it.
+
+## What the agent can reach
+
+- **Its own files and the network.** It runs as user 1000 without root rights. There is no limit on where it connects.
+- **Not the model key.** The process that holds it was started by root, so Linux keeps the agent's commands out of it. This
+  needs an environment in which user 1000 can't become root: no `sudo` without a password.
+- **Not git credentials or the Dagger API.** `.git` is left out, and Dagger's access to itself is off.
+
+Files that `.gitignore` names, such as `node_modules` and usually `.env`, are left out of the source. The agent can read
+everything else and send it to the model's provider, so keep secrets out of it. The session holds what the agent read: treat it like the source.
+
+## Limits
+
+- The agent can write to its own report. Use `verify` for proof.
+- There is a time limit but no spending limit.
+- If the container itself is killed, for example by a CI timeout, there is no session. Set `--minutes` well below that.

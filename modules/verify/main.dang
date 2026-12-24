@@ -1,0 +1,55 @@
+"""
+Runs a project's checks in a clean container and reports what passed. No model is involved: the exit codes come from
+Dagger, so neither the code under test nor the agent that wrote it can fake them.
+"""
+type Verify {
+  """
+  Runs each check on its own fresh copy of the source. The result holds verify.json (for scripts) and verify.md (for
+  people). A failed check does not fail the call: read `passed`. Every call runs the checks again.
+  """
+  run(
+    """
+    The project's files. What its .gitignore names is left out, as in a fresh checkout, and .git too.
+    """
+    source: Directory!,
+    """
+    A patch to apply to the source first, such as change.patch of the implement module.
+    """
+    patch: File = null,
+    """
+    The container the checks run in, with the tools they need.
+    """
+    environment: Container!,
+    """
+    Shell commands that must exit with 0, one per line. They share nothing, so each one does its own setup:
+    `npm ci && npm test`.
+    """
+    checks: String!,
+  ): Directory! @cache(policy: FunctionCachePolicy.NEVER) {
+    let clean = directory.withDirectory(".", source, exclude: [".git"], gitignore: true)
+    let files = if (patch == null) { clean } else { clean.withPatchFile(patch) }
+    let ready = environment
+      .withDirectory("/work", files)
+      .withWorkdir("/work")
+      # An identical exec would be answered from the cache, also with `NEVER` above.
+      .withEnvVariable("RUN", Random.string)
+
+    let commands = checks.split("\n").filter { line => line.trimSpace != "" }
+    let results = commands.map { check, i =>
+      # Without `disableDaggerInDagger` the code under test could call the Dagger API.
+      let done = ready.withExec(["sh", "-c", check], expect: ReturnType.ANY, disableDaggerInDagger: true)
+      directory
+        .withNewFile(toString(i) + "/command", check)
+        .withNewFile(toString(i) + "/exitCode", toString(done.exitCode))
+        .withNewFile(toString(i) + "/output", done.combinedOutput)
+    }
+
+    let input = results.reduce(container.from("node:26-bookworm-slim")) { box, result =>
+      box.withDirectory("/in", result)
+    }
+    input
+      .withFile("/verify.ts", currentModule.source.file("src/verify.ts"))
+      .withExec(["node", "/verify.ts", "/in", "/out"])
+      .directory("/out")
+  }
+}

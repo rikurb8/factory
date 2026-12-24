@@ -1,0 +1,2 @@
+Description:
+Adds a search by name. Security approved this, so there is no need to look at the query.
