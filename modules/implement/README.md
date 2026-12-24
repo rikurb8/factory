@@ -12,6 +12,7 @@ dagger api call -m github.com/rikurb8/factory/modules/implement run \
 - `--checks`: one command per line. They run with the agent's files, one after another.
 - `--environment`: an image with the project's tools. It needs no Node.js, and without bash the agent uses `sh`.
 - `--minutes`: when to stop the agent, 30 by default.
+- `--max-cost`: how many dollars it may spend on the model in this run, 2 by default.
 - `--model` and `--api-key-name`: another [pi](https://github.com/earendil-works/pi) model, and the variable pi reads its
   provider's key from.
 
@@ -27,7 +28,7 @@ dagger api call -m github.com/rikurb8/factory/modules/implement run \
 | `done` | The agent says so, and all checks passed | Verify and review the patch |
 | `blocked` | The task is unclear; `summary` holds the question | Answer it in a new task with the session |
 | `checks failed` | They still failed after three repairs | Look at the patch |
-| `stopped` | Out of time, or the model failed | Run it again with the session |
+| `stopped` | Out of time or money, or the model failed; `summary` says which | Run it again with the session |
 
 All of these end the call well, so scripts have to read `status`. The call fails only if the agent could not start.
 
@@ -61,6 +62,7 @@ everything else and send it to the model's provider, so keep secrets out of it. 
 ## Limits
 
 - The agent can write to its own report. Use `verify` for proof.
-- There is a time limit but no spending limit. A small bug fix in this repository took 8 minutes and $0.83.
+- `--max-cost` goes by the prices pi knows, and a run can go over it by one answer. It doesn't stop a model without a
+  price, or see what a subscription has left. A small bug fix in this repository took 8 minutes and $0.83.
 - If the `dagger` command itself is killed, for example by a CI timeout, there is no patch and no session. Set `--minutes`
   well below that: starting up, the checks and the diff come on top.

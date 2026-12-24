@@ -3,15 +3,29 @@ import {mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
-import {createModels} from '@earendil-works/pi-ai/models';
+import {createModels, type Provider} from '@earendil-works/pi-ai/models';
 import {fauxAssistantMessage, fauxProvider, fauxToolCall, type FauxResponseStep} from '@earendil-works/pi-ai/providers/faux';
-import {implement, isTimeUp, toMarkdown, type Job} from './implement.ts';
+import {implement, toMarkdown, type Job} from './implement.ts';
 
 const finish = (outcome = 'done', summary = 'Did it.') => fauxAssistantMessage(fauxToolCall('finish', {outcome, summary}), {stopReason: 'toolUse'});
 const bash = (command: string) => fauxAssistantMessage(fauxToolCall('bash', {command}), {stopReason: 'toolUse'});
 
+/** The fake provider answers for free. This makes every answer cost the same. */
+const charge = (provider: Provider, dollars: number): Provider => ({
+  ...provider,
+  streamSimple(...args) {
+    const stream = provider.streamSimple(...args);
+    const push = stream.push.bind(stream);
+    stream.push = (event) => {
+      if (event.type === 'done') event.message.usage.cost.total = dollars;
+      push(event);
+    };
+    return stream;
+  },
+});
+
 /** A project folder and a model that gives the scripted replies. `prompts` holds the last user message of each request. */
-function setup(replies: FauxResponseStep[]) {
+function setup(replies: FauxResponseStep[], price = 0) {
   const faux = fauxProvider();
   const prompts: string[] = [];
   const script = (steps: FauxResponseStep[]) => faux.setResponses(steps.map((step): FauxResponseStep => (context, options, state, model) => {
@@ -20,11 +34,11 @@ function setup(replies: FauxResponseStep[]) {
   }));
   script(replies);
   const models = createModels();
-  models.setProvider(faux.provider);
+  models.setProvider(charge(faux.provider, price));
   const {provider, id: modelId} = faux.getModel();
   const job: Job = {
     task: 'Write ok', checks: ['grep -q ok result'], model: {provider, modelId},
-    work: mkdtempSync(join(tmpdir(), 'work-')), session: mkdtempSync(join(tmpdir(), 'session-')), milliseconds: 20_000,
+    work: mkdtempSync(join(tmpdir(), 'work-')), session: mkdtempSync(join(tmpdir(), 'session-')), milliseconds: 20_000, maxCost: 1,
   };
   return {job, prompts, script, faux, run: (changes: Partial<Job> = {}) => implement({...job, ...changes}, models)};
 }
@@ -96,12 +110,26 @@ test('out of time stops the run, and the session goes on with the same work', as
   assert.equal(readFileSync(join(job.work, 'result'), 'utf8'), 'ok\n');
 });
 
-test('an unrelated error after the deadline is not a timeout', async () => {
-  const timeUp = AbortSignal.timeout(1);
-  await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.equal(isTimeUp(timeUp.reason, timeUp), true);
-  assert.equal(isTimeUp(new Error('disk full'), timeUp), false);
-  assert.equal(isTimeUp(undefined, new AbortController().signal), false);
+test('an error that is not a limit fails the run', async () => {
+  const {run} = setup([finish()]);
+  await assert.rejects(run({session: '/dev/null/session'}));
+});
+
+test('out of money stops the run, and the next run gets its own budget', async () => {
+  const {run, script, faux} = setup([bash('sleep 60'), finish()], 5);
+  const started = Date.now();
+  const report = await run();
+  assert.equal(report.status, 'stopped');
+  assert.match(report.summary, /^Spent \$[\d.]+, and the limit is \$1\.00\.$/);
+  assert.equal(report.cost, 5);
+  assert.equal(faux.state.callCount, 1);
+  assert.ok(Date.now() - started < 10_000);
+
+  // The five dollars from before would already be over this limit.
+  script([finish('blocked', 'Which file?')]);
+  const next = await run({maxCost: 5.5});
+  assert.equal(next.status, 'blocked');
+  assert.equal(next.cost, 10);
 });
 
 test('a failed model stops the run, and the session goes on after it', async () => {
