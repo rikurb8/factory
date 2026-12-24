@@ -63,4 +63,35 @@ type FactoryDev {
       .sync
     null
   }
+
+  """
+  Runs the gate module for real, with and without a review.
+  """
+  gateModule: Void @check {
+    let commit = "0123456789012345678901234567890123456789"
+    let facts = directory.withNewFile("f", toJSON({{
+      commit: commit,
+      files: [{{path: "docs/a.md"}}],
+      lines: 3,
+      checks: [{{name: "CI", passed: true}}],
+      reviewedCommit: commit,
+    }})).file("f")
+    let rules = directory.withNewFile("r", toJSON({{requiredChecks: ["CI"], lowRisk: ["docs/"], autoMerge: true}})).file("r")
+    let review = directory.withNewFile("v", toJSON({{
+      complete: true, verdict: "correct", proposal: {{action: "merge", why: "fine"}}, titles: [] :: [String!]!,
+    }})).file("v")
+    container.from("node:26-bookworm-slim")
+      .withFile("/with.json", gate.run(facts: facts, rules: rules, review: review).file("gate.json"))
+      .withFile("/without.json", gate.run(facts: facts, rules: rules).file("gate.json"))
+      .withNewFile("/check.mjs", """
+        import assert from 'node:assert/strict';
+        import {readFileSync} from 'node:fs';
+        const verdict = (name) => JSON.parse(readFileSync(name, 'utf8')).verdict;
+        assert.equal(verdict('/with.json'), 'merge');
+        assert.equal(verdict('/without.json'), 'needs a person');
+        """)
+      .withExec(["node", "/check.mjs"])
+      .sync
+    null
+  }
 }

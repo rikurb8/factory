@@ -15,7 +15,7 @@ later and may differ per project.
 
 ## Now
 
-`implement`, `verify` and `review` exist. Each has worked on small cases, and `implement` fixed a review
+`implement`, `verify`, `review` and `gate` exist. Each has worked on small cases, and `implement` fixed a review
 of this repository. Before we hook them together, use them by hand on
 real changes in a real project, and write down:
 
@@ -29,12 +29,22 @@ Turn what goes wrong into cases in `evals/`.
 
 - **Fix:** no module of its own. It is `implement` with a review as the task and the earlier session.
 - **Plan:** a module that turns a vague issue into a clear task, if `implement` is `blocked` often.
-- **Gate:** says if a change is ready for a person. It needs results that name the commit they are about.
 - **Hooking up:** what starts a run, how many rounds of fixing, where sessions are kept. Pushes with the default
   `GITHUB_TOKEN` don't start other workflows, so this needs a GitHub App or explicit starts.
 - **Limits on spending and network access** for `implement`, before it runs without a person watching.
 
-A person always decides what is merged.
+## Towards merging automatically
+
+The goal is that changes merge without a person when a revert can undo them. Each project gets there in steps:
+
+1. **A person approves everything.** `gate` records in `couldMergeAlone` what it would have merged.
+2. **Low-risk changes merge alone.** The project turns on `autoMerge` once the record shows that people approved those
+   changes as they were, and none was reverted.
+3. **Bad merges revert themselves.** A job watches the checks on the main branch after a merge, and reverts it if they
+   break. Build this before step 2 is used widely, because it is what makes a wrong merge cheap.
+4. **More counts as low risk,** place by place, as the record allows.
+
+What a revert doesn't undo, such as a data migration or a published package, always needs a person.
 
 ## Decisions
 

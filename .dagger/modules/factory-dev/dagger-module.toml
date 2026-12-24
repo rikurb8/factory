@@ -11,3 +11,7 @@ source = "../../../modules/verify"
 [[dependencies]]
 name = "implement"
 source = "../../../modules/implement"
+
+[[dependencies]]
+name = "gate"
+source = "../../../modules/gate"
