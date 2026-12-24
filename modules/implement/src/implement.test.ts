@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {test} from 'node:test';
 import {createModels} from '@earendil-works/pi-ai/models';
 import {fauxAssistantMessage, fauxProvider, fauxToolCall, type FauxResponseStep} from '@earendil-works/pi-ai/providers/faux';
-import {implement, toMarkdown, type Job} from './implement.ts';
+import {implement, isTimeUp, toMarkdown, type Job} from './implement.ts';
 
 const finish = (outcome = 'done', summary = 'Did it.') => fauxAssistantMessage(fauxToolCall('finish', {outcome, summary}), {stopReason: 'toolUse'});
 const bash = (command: string) => fauxAssistantMessage(fauxToolCall('bash', {command}), {stopReason: 'toolUse'});
@@ -94,6 +94,14 @@ test('out of time stops the run, and the session goes on with the same work', as
   // The conversation went on: the task was not sent a second time.
   assert.ok(prompts.every((prompt) => prompt === prompts[0]), prompts.join('\n'));
   assert.equal(readFileSync(join(job.work, 'result'), 'utf8'), 'ok\n');
+});
+
+test('an unrelated error after the deadline is not a timeout', async () => {
+  const timeUp = AbortSignal.timeout(1);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(isTimeUp(timeUp.reason, timeUp), true);
+  assert.equal(isTimeUp(new Error('disk full'), timeUp), false);
+  assert.equal(isTimeUp(undefined, new AbortController().signal), false);
 });
 
 test('a failed model stops the run, and the session goes on after it', async () => {

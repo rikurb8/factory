@@ -73,6 +73,9 @@ const tail = (text: string) => (text.length > maxOutput ? `[start cut off]\n${te
 export const repairPrompt = (failed: Check[]) =>
   `These checks fail. Fix the cause, then call \`finish\` again.\n\n${failed.map(({command, output}) => `$ ${command}\n${output}`).join('\n\n')}`;
 
+/** Only the signal's own reason means that this run's deadline stopped it. */
+export const isTimeUp = (error: unknown, timeUp: AbortSignal) => timeUp.aborted && error === timeUp.reason;
+
 /** Where a run is, saved before each message, so a later run knows which message to go on from. */
 type Progress = {task: string; round: number; message: number; prompt: string};
 
@@ -145,7 +148,7 @@ export async function implement(job: Job, models: MutableModels): Promise<Report
       save(progress);
     }
   } catch (error) {
-    if (!timeUp.aborted) throw error;
+    if (!isTimeUp(error, timeUp)) throw error;
     return await report('stopped', 'Out of time.');
   } finally {
     // Stops what is still running and keeps it in the session as unfinished work.

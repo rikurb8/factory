@@ -10,7 +10,7 @@ dagger api call -m github.com/rikurb8/factory/modules/implement run \
 ```
 
 - `--checks`: one command per line. They run with the agent's files, one after another.
-- `--environment`: an image with the project's tools. It needs no Node.js.
+- `--environment`: an image with the project's tools. It needs no Node.js, and without bash the agent uses `sh`.
 - `--minutes`: when to stop the agent, 30 by default.
 - `--model` and `--api-key-name`: another [pi](https://github.com/earendil-works/pi) model, and the variable pi reads its
   provider's key from.
@@ -61,5 +61,6 @@ everything else and send it to the model's provider, so keep secrets out of it. 
 ## Limits
 
 - The agent can write to its own report. Use `verify` for proof.
-- There is a time limit but no spending limit.
-- If the container itself is killed, for example by a CI timeout, there is no session. Set `--minutes` well below that.
+- There is a time limit but no spending limit. A small bug fix in this repository took 8 minutes and $0.83.
+- If the `dagger` command itself is killed, for example by a CI timeout, there is no patch and no session. Set `--minutes`
+  well below that: starting up, the checks and the diff come on top.

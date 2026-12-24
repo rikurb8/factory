@@ -26,7 +26,7 @@ type Implement {
     """
     session: Directory = null,
     """
-    The container the agent works in, with the project's tools and bash. Commands run as user 1000, not as root.
+    The container the agent works in, with the project's tools. Commands run as user 1000, not as root.
     """
     environment: Container!,
     """

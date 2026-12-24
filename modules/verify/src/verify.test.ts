@@ -41,3 +41,8 @@ test('the markdown fits in a GitHub comment', () => {
     assert.ok(markdown.length < 65_536, `${length} checks: ${markdown.length}`);
   }
 });
+
+test('fence delimiters count toward the markdown limit', () => {
+  const markdown = toMarkdown(verify(Array.from({length: 2}, () => check(1, '`'.repeat(15_000)))));
+  assert.ok(markdown.length < 65_536, `${markdown.length} characters`);
+});

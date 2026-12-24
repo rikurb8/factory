@@ -36,13 +36,25 @@ export function fence(text: string) {
   return `${ticks}text\n${text}\n${ticks}`;
 }
 
+/** A tail whose complete fence, delimiters included, fits in its share of the comment. */
+const fencedTail = (text: string, max: number) => {
+  // A truncated tail adds 16 characters; the shortest opening/closing delimiters and newlines add 12.
+  let limit = Math.max(1, max - 28);
+  for (;;) {
+    const markdown = fence(tail(text, limit));
+    // Long backtick runs make both delimiters longer too. The shares used below leave room even at limit 1.
+    if (markdown.length <= max || limit === 1) return markdown;
+    limit = Math.max(1, Math.floor(limit / 2));
+  }
+};
+
 export function toMarkdown({passed, checks}: Verification) {
   const failed = checks.filter((check) => !check.passed);
   const share = Math.floor(maxMarkdown / 2 / Math.max(1, Math.min(failed.length, maxShown)));
   return [
     `## Checks: ${passed ? 'passed' : `${failed.length} of ${checks.length} failed`}`,
-    fence(tail(checks.map(({command, exitCode}) => `${exitCode === 0 ? 'pass' : `FAIL (exit ${exitCode})`}  ${command}`).join('\n'), maxMarkdown / 4)),
-    ...failed.slice(0, maxShown).map(({output}, i) => `<details><summary><b>Output of failed check ${i + 1}</b></summary>\n\n${fence(tail(output, share))}\n\n</details>`),
+    fencedTail(checks.map(({command, exitCode}) => `${exitCode === 0 ? 'pass' : `FAIL (exit ${exitCode})`}  ${command}`).join('\n'), maxMarkdown / 4),
+    ...failed.slice(0, maxShown).map(({output}, i) => `<details><summary><b>Output of failed check ${i + 1}</b></summary>\n\n${fencedTail(output, share)}\n\n</details>`),
   ].join('\n\n') + '\n';
 }
 
