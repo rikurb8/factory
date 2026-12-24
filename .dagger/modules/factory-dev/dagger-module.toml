@@ -3,3 +3,11 @@ engineVersion = "v1.0.0"
 
 [runtime]
 source = "dang"
+
+[[dependencies]]
+name = "verify"
+source = "../../../modules/verify"
+
+[[dependencies]]
+name = "implement"
+source = "../../../modules/implement"

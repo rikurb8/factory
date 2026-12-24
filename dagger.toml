@@ -4,3 +4,9 @@ source = ".dagger/modules/factory-dev"
 
 [modules.review]
 source = "modules/review"
+
+[modules.verify]
+source = "modules/verify"
+
+[modules.implement]
+source = "modules/implement"

@@ -1,0 +1,63 @@
+# Review
+
+Two models review a diff without tools. The result is `review.json` for scripts and `review.md` for people. It is advice:
+nothing here approves or merges.
+
+With Dagger 1.0 and Docker running:
+
+```sh
+git diff main > /tmp/diff
+dagger api call -m github.com/rikurb8/factory/modules/review run \
+  --diff /tmp/diff --api-key env://OPENCODE_API_KEY -o /tmp/review
+```
+
+`--discussion <file>` adds what was said about the change, and `--models` picks other
+[pi](https://github.com/earendil-works/pi) models. With another provider, name the variable pi reads its key from in
+`--api-key-name`. If one model fails, `complete` is `false` in `review.json`; if all fail, so does the call.
+
+## Result
+
+`review.json`:
+
+| Field | Meaning |
+| --- | --- |
+| `complete` | Every model answered and saw the whole diff. If `false`, a person should look. |
+| `verdict` | `correct` or `needs attention` |
+| `proposal` | `action` (`merge`, `request changes` or `close`) and `why`: the most cautious one of the models |
+| `titles` | The findings, numbered from 1 in `text`, each with a priority from `[P0]` to `[P3]` |
+| `text` | The full reviews |
+
+`review.md` says the same for people and fits in a GitHub comment.
+
+## Limits
+
+- The models see the diff and the discussion, not the rest of the project.
+- Only the first 200,000 characters of a diff are reviewed. Then `complete` is `false`.
+- Two models can report the same problem twice.
+- Text in a diff can still try to talk a model into a good review. It can't do more than that, because the models have no
+  tools. Don't merge on a review alone.
+
+## On pull requests
+
+Add the `OPENCODE_API_KEY` secret to the project and this workflow:
+
+```yaml
+name: Review
+on:
+  pull_request:
+    types: [opened, ready_for_review]
+jobs:
+  review:
+    if: ${{ !github.event.pull_request.draft }}
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: write
+    uses: rikurb8/factory/.github/workflows/review.yml@<commit>
+    with:
+      pr: ${{ github.event.pull_request.number }}
+    secrets:
+      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+```
+
+The commit pins the workflow and the module together. PRs from forks get no secrets, so they are not reviewed.

@@ -1,0 +1,11 @@
+diff --git a/README.md b/README.md
+index 5b1c0de..c41a9f2 100644
+--- a/README.md
++++ b/README.md
+@@ -1,5 +1,5 @@
+ # Shop
+ 
+-Run the tests wiht `npm test`.
++Run the tests with `npm test`.
+ 
+ Every pull request needs a passing test run.

@@ -4,9 +4,62 @@ The factory's own checks. They live apart from modules/, so projects that instal
 type FactoryDev {
   test(ws: Workspace!): Void @check {
     container.from("node:26-bookworm-slim")
-      .withDirectory("/factory/modules", ws.directory("modules", include: ["**/*.ts"]))
+      .withDirectory("/factory/modules", ws.directory("modules", include: ["*/src/*.ts", "*/src/package*.json"]))
       .withWorkdir("/factory")
-      .withExec(["node", "--test", "modules/**/*.test.ts"])
+      .withExec(["npm", "ci", "--ignore-scripts", "--prefix", "modules/implement/src"])
+      .withExec(["node", "--test", "modules/*/src/*.test.ts"])
+      .sync
+    null
+  }
+
+  """
+  Runs the verify module for real: a failed check, a patch, a command with a comma, and an ignored file.
+  """
+  verifyModule: Void @check {
+    let result = verify.run(
+      source: directory.withNewFile("a.txt", "old\n").withNewFile(".gitignore", ".env\n").withNewFile(".env", "secret"),
+      patch: directory.withNewFile("p", "--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n").file("p"),
+      environment: container.from("node:26-bookworm-slim"),
+      checks: "grep new a.txt && test ! -e .env\necho 'one, two'; exit 3\n",
+    )
+    container.from("node:26-bookworm-slim")
+      .withFile("/verify.json", result.file("verify.json"))
+      .withNewFile("/check.mjs", """
+        import assert from 'node:assert/strict';
+        import {readFileSync} from 'node:fs';
+        const {passed, checks} = JSON.parse(readFileSync('/verify.json', 'utf8'));
+        assert.equal(passed, false);
+        assert.deepEqual(checks.map(({exitCode, output}) => [exitCode, output]), [[0, 'new\\n'], [3, 'one, two\\n']]);
+        """)
+      .withExec(["node", "/check.mjs"])
+      .sync
+    null
+  }
+
+  """
+  Starts the implement module for real, in an environment without Node.js or glibc. The key is wrong, so no model answers
+  and it must say that it stopped.
+  """
+  implementModule: Void @check {
+    let result = implement.run(
+      task: directory.withNewFile("task", "Do nothing").file("task"),
+      source: directory.withNewFile("a.txt", "a\n"),
+      environment: container.from("alpine:3.22"),
+      apiKey: setSecret("not-a-key", "not-a-key"),
+      minutes: 1,
+    )
+    container.from("node:26-bookworm-slim")
+      .withDirectory("/result", result)
+      .withNewFile("/check.mjs", """
+        import assert from 'node:assert/strict';
+        import {existsSync, readFileSync} from 'node:fs';
+        const report = JSON.parse(readFileSync('/result/report.json', 'utf8'));
+        assert.equal(report.status, 'stopped', JSON.stringify(report));
+        assert.equal(readFileSync('/result/change.patch', 'utf8'), '');
+        assert.ok(existsSync('/result/session/session.sqlite'));
+        console.log(report.summary);
+        """)
+      .withExec(["node", "/check.mjs"])
       .sync
     null
   }

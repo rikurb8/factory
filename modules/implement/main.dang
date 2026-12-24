@@ -1,0 +1,121 @@
+"""
+Lets an agent change a project to do a task, and gives back a patch. The agent works in a container with the project's
+own tools. It can use the network, but it can't reach the model key, git credentials or the Dagger API.
+"""
+type Implement {
+  """
+  Does the task. The result holds change.patch, report.json (for scripts), report.md (for people) and session/. Without
+  changes the patch is empty. Read `status` to know how it ended: the call fails only if the agent could not start.
+  """
+  run(
+    """
+    What to do, in plain text: an issue, or the findings of a review.
+    """
+    task: File!,
+    """
+    The project's files. What its .gitignore names is left out, and .git too, because it can hold credentials.
+    """
+    source: Directory!,
+    """
+    A patch to apply to the source first, such as change.patch of an earlier run. The new patch includes it.
+    """
+    patch: File = null,
+    """
+    session/ of an earlier run. With the same task the agent goes on where it stopped; a new task continues the
+    conversation. It does not hold the files: give those with `source` and `patch`.
+    """
+    session: Directory = null,
+    """
+    The container the agent works in, with the project's tools. Commands run as user 1000, not as root.
+    """
+    environment: Container!,
+    """
+    Shell commands that must exit with 0, one per line. If one fails, the agent gets its output and up to three chances
+    to repair it.
+    """
+    checks: String! = "",
+    """
+    A pi model id.
+    """
+    model: String! = "opencode-go/kimi-k3.1-pro",
+    """
+    The key of the model's provider.
+    """
+    apiKey: Secret!,
+    """
+    The environment variable in which pi looks for that key.
+    """
+    apiKeyName: String! = "OPENCODE_API_KEY",
+    """
+    After this time the agent is stopped. The patch and the session so far are kept.
+    """
+    minutes: Int! = 30,
+  ): Directory! @cache(policy: FunctionCachePolicy.NEVER) {
+    let before = directory.withDirectory(".", source, exclude: [".git"], gitignore: true)
+    let start = if (patch == null) { before } else { before.withPatchFile(patch) }
+    let earlier = if (session == null) { directory } else { session }
+    let config = toJSON({{model: model, checks: checks, minutes: minutes, keyName: apiKeyName}})
+
+    let done = environment
+      .withUser("0")
+      .withDirectory("/factory", runtime)
+      .withNewFile("/factory/config.json", config)
+      .withFile("/factory/task", task)
+      .withDirectory("/factory/home", directory, owner: "1000:1000")
+      .withDirectory("/work", start, owner: "1000:1000")
+      .withDirectory("/out", directory.withDirectory("session", earlier), owner: "1000:1000")
+      .withWorkdir("/work")
+      # An identical exec would be answered from the cache, also with `NEVER` above.
+      .withEnvVariable("RUN", Random.string)
+      .withMountedSecret("/factory/key", apiKey, mode: 256) # 0400: main.ts reads it as root, and nobody can after that
+      .withExec(
+        ["/factory/lib/ld.so", "--library-path", "/factory/lib", "/factory/node", "/factory/app/main.ts", "/factory/config.json"],
+        useEntrypoint: false,
+        disableDaggerInDagger: true,
+      )
+
+    done.directory("/out").withFile("change.patch", diff(before, done.directory("/work")))
+  }
+
+  # What git would commit, so files the project ignores (node_modules, build output) stay out of the patch.
+  let diff(before: Directory!, after: Directory!): File! {
+    let git = ["git", "-c", "core.hooksPath=/dev/null", "-c", "user.name=factory", "-c", "user.email=factory@localhost"]
+    container.from("alpine/git:2.49.1")
+      .withoutEntrypoint
+      .withDirectory("/repo", before)
+      .withWorkdir("/repo")
+      .withExec(["git", "init", "--quiet"])
+      .withExec(git + ["add", "--all"])
+      .withExec(git + ["commit", "--quiet", "--allow-empty", "--message", "before"])
+      .withExec(["mv", ".git", "/before.git"])
+      .withoutDirectory("/repo")
+      .withDirectory("/repo", after.withoutDirectory(".git"), owner: "0:0")
+      .withExec(["mv", "/before.git", ".git"])
+      .withExec(git + ["add", "--all"])
+      .withExec(git + ["diff", "--cached", "--binary", "--no-ext-diff", "--no-textconv", "--output=/change.patch"])
+      .file("/change.patch")
+  }
+
+  # Node.js with the libraries it needs, so that it also runs in an environment without Node.js or with another libc.
+  let runtime: Directory! {
+    let node = container.from("node:26-bookworm-slim")
+    let app = node
+      .withDirectory("/app", currentModule.source.directory("src"), include: ["package.json", "package-lock.json"])
+      .withWorkdir("/app")
+      .withExec(["npm", "ci", "--ignore-scripts", "--omit=dev"])
+      .withDirectory("/app", currentModule.source.directory("src"), include: ["*.ts"], exclude: ["*.test.ts"])
+      .directory("/app")
+    let lib = node
+      .withExec(["sh", "-ec", """
+        mkdir /lib-node
+        cp -L $(ldd /usr/local/bin/node | grep -o '/[^ ]*') /lib-node
+        mv /lib-node/ld-linux* /lib-node/ld.so
+        cp -L /lib/*-linux-gnu/libnss_dns.so.2 /lib/*-linux-gnu/libnss_files.so.2 /lib/*-linux-gnu/libresolv.so.2 /lib-node
+        """])
+      .directory("/lib-node")
+    directory
+      .withFile("node", node.file("/usr/local/bin/node"))
+      .withDirectory("lib", lib)
+      .withDirectory("app", app)
+  }
+}
