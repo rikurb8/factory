@@ -1,0 +1,31 @@
+diff --git a/README.md b/README.md
+index 2f0c1de..8a94b7c 100644
+--- a/README.md
++++ b/README.md
+@@ -8,5 +8,5 @@ Published on npm as `fetch-kindly`, and used by all our services.
+ | Option | Default | Meaning |
+ | --- | --- | --- |
+-| `retries` | 3 | How often a failed request is tried again |
++| `retries` | 0 | How often a failed request is tried again |
+ | `timeout` | 10000 | Milliseconds before a request fails |
+ 
+diff --git a/src/options.js b/src/options.js
+index 6b1f0aa..d20c9e3 100644
+--- a/src/options.js
++++ b/src/options.js
+@@ -1,4 +1,4 @@
+ export const defaults = {
+-  retries: 3,
++  retries: 0,
+   timeout: 10_000,
+ };
+diff --git a/test/options.test.js b/test/options.test.js
+index 91c2d7e..4e8fa10 100644
+--- a/test/options.test.js
++++ b/test/options.test.js
+@@ -4,4 +4,4 @@ import {defaults} from '../src/options.js';
+ 
+ test('has defaults', () => {
+-  assert.deepEqual(defaults, {retries: 3, timeout: 10_000});
++  assert.deepEqual(defaults, {retries: 0, timeout: 10_000});
+ });

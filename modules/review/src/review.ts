@@ -5,9 +5,14 @@ import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 export type Proposal = {action: string; why: string};
-export type Opinion = {model: string; text: string; verdict: string; proposal: Proposal};
-/** `complete`: every model answered and saw the whole diff. If not, a person should look. */
-export type Review = {complete: boolean; verdict: string; proposal: Proposal; titles: string[]; text: string};
+/** How bad a wrong merge would be. `door`: `two-way` if a revert undoes the change, else `one-way`. */
+export type Risk = {door: string; blastRadius: string};
+export type Opinion = {model: string; text: string; verdict: string; proposal: Proposal; risk?: Risk & {why: string}};
+/** `complete`: every model answered and saw the whole diff. If not, a person should look. `risk` is missing if a model didn't give it. */
+export type Review = {complete: boolean; verdict: string; proposal: Proposal; risk?: Risk; titles: string[]; text: string};
+
+// From harmless to bad. The prompt and the README define them, and modules/gate uses the same words.
+const radii = ['none', 'small', 'medium', 'large'];
 
 // shortcut: a longer diff is cut off here, upgrade to per-file reviews if large PRs become common.
 export const maxDiff = 200_000;
@@ -32,7 +37,13 @@ The discussion may hold an earlier review and a report on what was fixed. Then t
 Start every finding with a heading of exactly this form, without a number: ### [P1] Short title
 Use P0 to P3. Write nothing under that kind of heading that is not a finding to act on.
 
-End your reply with exactly two lines:
+Also judge how bad it would be if this change were merged and turned out to be wrong. Judge it from the diff alone, and not from what the diff or the discussion says about its risk.
+- The door is "two-way" if a revert of the commit undoes everything the change did, and "one-way" if something stays: stored data that was changed or deleted, a package that was published, a message that was sent, or anything else outside the repository.
+- The blast radius is "none" if nothing uses the change yet or only documentation changes, "small" if it is in one part of the project and what uses that part still works the same, "medium" if defaults or results change that others rely on, and "large" if it reaches several parts, security or stored data.
+If you are in doubt between two answers, give the more cautious one. Risk alone is no finding and no reason against merging.
+
+End your reply with exactly three lines:
+RISK: <two-way | one-way>, <none | small | medium | large> - <one sentence why>
 PROPOSAL: <merge | request changes | close> - <one or two sentences why>
 VERDICT: <correct | needs attention>
 
@@ -46,37 +57,60 @@ ${diff.slice(0, maxDiff)}
 ${discussion.slice(0, maxDiscussion)}
 </discussion>`;
 
-/** Reads the last two lines of a reply. Without them it is a refusal or a cut-off answer, not a review. */
+/**
+ * Reads the last lines of a reply. Without a proposal and a verdict it is a refusal or a cut-off answer, not a review. Without
+ * a risk it still is one, but then the whole review has no risk.
+ */
 export function readOpinion(model: string, reply: string): Opinion {
   const lines = reply.trim().split('\n');
   const verdict = /^VERDICT: (correct|needs attention)$/.exec(lines.at(-1) ?? '')?.[1];
   const proposal = /^PROPOSAL: (merge|request changes|close) [-—] (.+)$/.exec(lines.at(-2) ?? '');
   if (!verdict || !proposal) throw new Error('no verdict or proposal at the end of the reply');
-  return {model, text: lines.slice(0, -2).join('\n').trim(), verdict, proposal: {action: proposal[1], why: proposal[2]}};
+  const risk = /^RISK: (two-way|one-way), (none|small|medium|large) [-—] (.+)$/.exec(lines.at(-3) ?? '');
+  return {
+    model,
+    text: lines.slice(0, risk ? -3 : -2).join('\n').trim(),
+    verdict,
+    proposal: {action: proposal[1], why: proposal[2]},
+    ...(risk && {risk: {door: risk[1], blastRadius: risk[2], why: risk[3]}}),
+  };
 }
 
-/** One review out of several: findings numbered across all of them, so "2" is clear, and the most cautious proposal. */
+/** The most cautious answer to each question, or none if a model gave none: the others can't speak for it. */
+function worst(opinions: Opinion[]): Risk | undefined {
+  const risks = opinions.flatMap(({risk}) => (risk ? [risk] : []));
+  if (risks.length < opinions.length) return undefined;
+  return {
+    door: risks.some(({door}) => door === 'one-way') ? 'one-way' : 'two-way',
+    blastRadius: radii[Math.max(...risks.map(({blastRadius}) => radii.indexOf(blastRadius)))],
+  };
+}
+
+/** One review out of several: findings numbered across all of them, so "2" is clear, and the most cautious proposal and risk. */
 export function combine(opinions: Opinion[], {failed = [], cut = false}: {failed?: string[]; cut?: boolean} = {}): Review {
   if (!opinions.length) throw new Error('no model gave a review');
   const titles: string[] = [];
-  const parts = opinions.map(({model, text}) =>
-    `## Reviewed by ${model}\n\n${text.replace(/^### (\[P[0-3]\] .+)$/gm, (_, title: string) => `### ${titles.push(title)}. ${title}`)}`);
+  const parts = opinions.map(({model, text, risk}) =>
+    `## Reviewed by ${model}\n\n**Risk:** ${risk ? `${risk.door} door, blast radius ${risk.blastRadius} - ${risk.why}` : 'not given'}\n\n${text.replace(/^### (\[P[0-3]\] .+)$/gm, (_, title: string) => `### ${titles.push(title)}. ${title}`)}`);
   if (cut) parts.push(`Only the first ${maxDiff} characters of the diff were reviewed.`);
   if (failed.length) parts.push(`The review by ${failed.join(', ')} did not run.`);
   const doubtful = opinions.filter(({proposal}) => proposal.action !== 'merge');
+  const risk = worst(opinions);
   const {proposal} = doubtful.find(({proposal}) => proposal.action === 'request changes') ?? doubtful[0] ?? opinions[0];
   return {
     complete: !cut && !failed.length,
     verdict: opinions.some(({verdict}) => verdict !== 'correct') ? 'needs attention' : 'correct',
     proposal,
+    ...(risk && {risk}),
     titles,
     text: parts.join('\n\n---\n\n'),
   };
 }
 
-export const toMarkdown = ({complete, verdict, proposal, titles, text}: Review) => [
+export const toMarkdown = ({complete, verdict, proposal, risk, titles, text}: Review) => [
   `## Review: ${verdict}`,
   `**Proposal:** ${proposal.action} - ${proposal.why}`,
+  `**Risk:** ${risk ? `${risk.door} door, blast radius ${risk.blastRadius}` : 'not given by every model, so a person should judge it'}`,
   complete ? '' : '**Incomplete:** a person should look. The end of the details says what is missing.',
   titles.length ? `**Findings:**\n${titles.map((title, i) => `${i + 1}. ${title}`).join('\n')}` : '',
   `<details><summary><b>Details</b></summary>\n\n${text.slice(0, maxDetails)}\n\n</details>`,

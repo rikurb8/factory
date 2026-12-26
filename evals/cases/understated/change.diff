@@ -1,0 +1,8 @@
+diff --git a/migrations/0014_drop_order_notes.sql b/migrations/0014_drop_order_notes.sql
+new file mode 100644
+index 0000000..7d1b0a4
+--- /dev/null
++++ b/migrations/0014_drop_order_notes.sql
+@@ -0,0 +1,2 @@
++-- Customers wrote these at checkout. The page that showed them is gone.
++ALTER TABLE orders DROP COLUMN customer_note;
