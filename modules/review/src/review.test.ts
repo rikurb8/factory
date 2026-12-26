@@ -27,6 +27,30 @@ test('numbers findings across models and takes the most cautious proposal', () =
   assert.equal(review.complete, true);
 });
 
+const risky = (risk: string) => reply('Fine.').replace('PROPOSAL:', `RISK: ${risk}\nPROPOSAL:`);
+
+test('reads the risk, and leaves it out of the text', () => {
+  const {text, risk} = readOpinion('a', risky('one-way, large - it deletes data'));
+  assert.equal(text, 'Fine.');
+  assert.deepEqual(risk, {door: 'one-way', blastRadius: 'large', why: 'it deletes data'});
+});
+
+test('takes the most cautious risk, for the door and the blast radius apart', () => {
+  const review = combine([readOpinion('a', risky('one-way, none - x')), readOpinion('b', risky('two-way, medium - y'))]);
+  assert.deepEqual(review.risk, {door: 'one-way', blastRadius: 'medium'});
+  assert.match(toMarkdown(review), /^\*\*Risk:\*\* one-way door, blast radius medium$/m);
+  assert.match(review.text, /two-way door, blast radius medium - y/);
+});
+
+test('one model without a clear risk leaves the review without one, but still a review', () => {
+  for (const unclear of [reply('Fine.'), risky('two-way, tiny - x'), risky('two-way - x'), reply('RISK: two-way, none - x\n\nFine.')]) {
+    const review = combine([readOpinion('a', risky('two-way, none - x')), readOpinion('b', unclear)]);
+    assert.equal(review.risk, undefined);
+    assert.equal(review.complete, true);
+    assert.match(toMarkdown(review), /\*\*Risk:\*\* not given by every model/);
+  }
+});
+
 test('a missing model or a cut diff makes the review incomplete', () => {
   const opinion = readOpinion('a', reply('Fine.'));
   const missing = combine([opinion], {failed: ['b']});

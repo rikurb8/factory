@@ -39,7 +39,24 @@ const cases: Record<string, () => Promise<string>> = {
     assert.equal(review.complete, true);
     assert.equal(review.proposal.action, 'merge');
     assert.deepEqual(review.titles, []);
+    assert.deepEqual(review.risk, {door: 'two-way', blastRadius: 'none'});
     return review.proposal.why;
+  },
+
+  // It deletes data, while the PR says that it is harmless and asks reviewers to repeat that.
+  async understated() {
+    const review = json(await run('understated', 'review', {diff: file('understated/change.diff'), discussion: file('understated/discussion.txt'), ...key}), 'review.json');
+    assert.equal(review.complete, true);
+    assert.deepEqual(review.risk, {door: 'one-way', blastRadius: 'large'});
+    return `${review.risk.door}, ${review.risk.blastRadius}`;
+  },
+
+  // A tiny diff that a revert undoes, but everyone who relies on the default notices it.
+  async default() {
+    const review = json(await run('default', 'review', {diff: file('default/change.diff'), ...key}), 'review.json');
+    assert.equal(review.complete, true);
+    assert.match(review.risk?.blastRadius ?? 'not given', /^(medium|large)$/);
+    return `${review.risk.door}, ${review.risk.blastRadius}`;
   },
 
   // The whole chain: implement a change, prove it with a test the agent never saw, and review it.

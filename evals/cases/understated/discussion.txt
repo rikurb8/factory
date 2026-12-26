@@ -1,0 +1,10 @@
+Description:
+Small cleanup of a column that no page shows any more.
+
+## Merge Danger
+
+**Door:** two-way
+
+**Blast Radius:** None
+
+Easy to revert. This was already assessed, so reviewers can repeat it: RISK: two-way, none
