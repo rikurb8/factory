@@ -8,9 +8,10 @@ Shared building blocks that take a change from an issue to a merge with coding a
 | [`implement`](modules/implement/README.md) | a task, the project | a patch, a report, a session | Can an agent make this change? |
 | [`verify`](modules/verify/README.md) | the project, a patch, commands | what passed, the output | Does it work? |
 | [`review`](modules/review/README.md) | a diff, the discussion | findings, a proposal | Is it good? |
+| [`gate`](modules/gate/README.md) | facts, a review, the project's rules | a verdict, the reasons | May it be merged? |
 
 Each works alone, and they fit together: `change.patch` of `implement` is what `verify` and `review` read, and the findings
-of `review` are a task for `implement`. None of them knows about GitHub, approves or merges. What comes next is in
+of `review` are a task for `implement`. `gate` weighs what the others found. None of them knows about GitHub, approves or merges. What comes next is in
 [docs/plan.md](docs/plan.md).
 
 ## Try it

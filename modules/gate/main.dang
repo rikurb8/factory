@@ -1,0 +1,30 @@
+"""
+Decides if a change may be merged, from facts, a review and the project's rules. It uses no model and merges nothing.
+"""
+type Gate {
+  """
+  Judges one commit. The result holds gate.json (for scripts) and gate.md (for people). Read `verdict`: the call fails
+  only if the facts or the rules can't be understood, and then nothing may be merged.
+  """
+  run(
+    """
+    JSON about the change: commit, files, lines, checks, reviewedCommit and approvedCommit. See the README.
+    """
+    facts: File!,
+    """
+    JSON with the project's rules. Take it from the main branch, so a change can't loosen the rules that judge it.
+    """
+    rules: File!,
+    """
+    review.json of the review module. Without it a person has to approve.
+    """
+    review: File = null,
+  ): Directory! {
+    let base = container.from("node:26-bookworm-slim")
+      .withFile("/gate.ts", currentModule.source.file("src/gate.ts"))
+      .withFile("/in/facts.json", facts)
+      .withFile("/in/rules.json", rules)
+    let input = if (review == null) { base } else { base.withFile("/in/review.json", review) }
+    input.withExec(["node", "/gate.ts", "/in", "/out"]).directory("/out")
+  }
+}

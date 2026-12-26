@@ -10,3 +10,6 @@ source = "modules/verify"
 
 [modules.implement]
 source = "modules/implement"
+
+[modules.gate]
+source = "modules/gate"
