@@ -27,17 +27,27 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
+    outputs:
+      artifact: ${{ steps.change.outputs.artifact }}
     steps:
       - uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
         with:
           version: v1.0.0
       - name: Get the diff and the discussion
+        id: change
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PR: ${{ inputs.pr }}
         run: |
+          state() { gh pr view "$PR" --json baseRefName,headRefOid --jq '"\(.baseRefName | @uri) \(.headRefOid)"'; }
+          before=$(state)
+          read -r base commit <<< "$before"
           gh pr diff "$PR" > change.diff
+          if [ "$(state)" != "$before" ]; then echo 'The PR changed while it was read. Run this again.'; exit 1; fi
+          # The two commits say which diff was reviewed. github/gate-facts.ts looks for this name.
+          merge_base=$(gh api "repos/$GH_REPO/compare/$base...$commit?per_page=1" --jq .merge_base_commit.sha)
+          echo "artifact=review-$merge_base-$commit" >> "$GITHUB_OUTPUT"
           gh pr view "$PR" --json body,comments,reviews --jq '
             "Description:\n\(.body)",
             (.comments[] | "@\(.author.login) commented:\n\(.body)"),
@@ -50,7 +60,7 @@ jobs:
         run: dagger api call -m "$MODULE" run --diff change.diff --discussion discussion.txt --api-key env://OPENCODE_API_KEY -o out --progress=report
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: review
+          name: ${{ steps.change.outputs.artifact }}
           path: out
           retention-days: 7
 
@@ -64,7 +74,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: review
+          name: ${{ needs.review.outputs.artifact }}
           path: out
       - env:
           GH_TOKEN: ${{ github.token }}

@@ -38,7 +38,7 @@ Read `/tmp/change/report.md`, `/tmp/proof/verify.md` and `/tmp/review/review.md`
 
 ```sh
 npm ci --ignore-scripts --prefix modules/implement/src   # once
-node --test 'modules/*/src/*.test.ts'                    # fast
+node --test 'modules/*/src/*.test.ts' 'github/*.test.ts' # fast
 dagger check                                             # what CI runs
 node evals/run.ts                                        # real models, a few cents; name cases to run only those
 ```

@@ -5,9 +5,11 @@ type FactoryDev {
   test(ws: Workspace!): Void @check {
     container.from("node:26-bookworm-slim")
       .withDirectory("/factory/modules", ws.directory("modules", include: ["*/src/*.ts", "*/src/package*.json"]))
+      .withDirectory("/factory/github", ws.directory("github"))
+      .withFile("/factory/.github/gate-rules.json", ws.file(".github/gate-rules.json"))
       .withWorkdir("/factory")
       .withExec(["npm", "ci", "--ignore-scripts", "--prefix", "modules/implement/src"])
-      .withExec(["node", "--test", "modules/*/src/*.test.ts"])
+      .withExec(["node", "--test", "modules/*/src/*.test.ts", "github/*.test.ts"])
       .sync
     null
   }

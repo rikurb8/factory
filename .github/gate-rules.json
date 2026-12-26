@@ -1,0 +1,12 @@
+{
+  "requiredChecks": ["check"],
+  "lowRisk": [
+    "README.md",
+    "docs/",
+    "modules/gate/README.md",
+    "modules/implement/README.md",
+    "modules/review/README.md",
+    "modules/verify/README.md"
+  ],
+  "autoMerge": false
+}

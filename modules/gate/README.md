@@ -49,6 +49,47 @@ the caller has to make sure that it was a person who may.
 
 An approval clears every reason but no blocker. A review needs to be complete, about this commit and in favour of merging.
 
+## On pull requests
+
+`.github/workflows/gate.yml` collects the facts of a PR from GitHub, runs the gate and posts the verdict as a comment. It
+approves and merges nothing. Put the rules in `.github/gate-rules.json` on the default branch, and add this workflow:
+
+```yaml
+name: Gate
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        type: number
+        required: true
+jobs:
+  gate:
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: write
+      statuses: read
+    uses: rikurb8/factory/.github/workflows/gate.yml@<commit>
+    with:
+      pr: ${{ inputs.pr }}
+```
+
+- **Rules** always come from the default branch.
+- **A review counts** if the project's review workflow made it for the same diff, and was started by hand on a commit of the
+  default branch. One that ran on `pull_request` doesn't count, because the change could have altered that workflow. If the
+  workflow isn't `.github/workflows/review.yml`, name it in `review-workflow`. Reviews are kept for 7 days.
+- **An approval counts** from a person with write access, for the current commit, if it is their last word. GitHub doesn't
+  let people approve their own PRs. It also can't tell a person from an agent that uses the person's account.
+- **A request for changes** from someone with write access blocks, until they approve or it is dismissed.
+- **Skipped checks** are left out, so a required one is missing.
+
+`facts.json` and `gate.json` are kept as an artifact for 90 days. To see the facts on a laptop, in this repository:
+
+```sh
+GH_TOKEN=$(gh auth token) node github/gate-facts.ts <owner/repo> <pr> /tmp/facts
+```
+
 ## Merging automatically
 
 Start with `autoMerge` off and keep every `gate.json`. When people have approved the changes with `couldMergeAlone`
