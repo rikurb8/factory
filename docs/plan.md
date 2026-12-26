@@ -29,8 +29,9 @@ Turn what goes wrong into cases in `evals/`.
 
 - **Fix:** no module of its own. It is `implement` with a review as the task and the earlier session.
 - **Plan:** a module that turns a vague issue into a clear task, if `implement` is `blocked` often.
-- **Hooking up:** what starts a run, how many rounds of fixing, where sessions are kept. Pushes with the default
-  `GITHUB_TOKEN` don't start other workflows, so this needs a GitHub App or explicit starts.
+- **Hooking up:** `gate.yml` posts a verdict on a PR when a person starts it. Open: what starts a run, how many rounds of
+  fixing, where sessions are kept. Pushes with the default `GITHUB_TOKEN` don't start other workflows, so this needs a
+  GitHub App or explicit starts.
 - **A limit on network access** for `implement`, before it runs without a person watching.
 
 ## Towards merging automatically

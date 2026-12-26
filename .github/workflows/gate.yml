@@ -1,0 +1,90 @@
+# Judges a PR with modules/gate and posts the verdict as a comment. It never approves or merges.
+# Projects call it (see modules/gate/README.md); in this repository it is started by hand.
+name: Gate
+on:
+  workflow_call:
+    inputs:
+      pr:
+        description: The number of the PR to judge
+        type: number
+        required: true
+      review-workflow:
+        description: The project's workflow that reviews PRs
+        type: string
+        default: .github/workflows/review.yml
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: The number of the PR to judge
+        type: number
+        required: true
+permissions: {}
+jobs:
+  # Reads names and text from the change, so it can't write anything. It never checks out or runs the change.
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: read
+      statuses: read
+    steps:
+      # The factory at the commit of this workflow file, so a project that pins the workflow pins the script and the module.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: factory
+          persist-credentials: false
+      - uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
+        with:
+          version: v1.0.0
+      - name: Collect the facts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ inputs.pr }}
+          REVIEW_WORKFLOW: ${{ inputs.review-workflow }}
+        run: |
+          mkdir in
+          docker run --rm --user "$(id -u)" -v "$PWD/factory:/factory:ro" -v "$PWD/in:/in" \
+            -e GH_TOKEN -e REVIEW_WORKFLOW -e GITHUB_RUN_ID \
+            node:26-bookworm-slim node /factory/github/gate-facts.ts "$GH_REPO" "$PR" /in
+          if [ -f in/review-artifact ]; then
+            gh api "repos/$GH_REPO/actions/artifacts/$(cat in/review-artifact)/zip" > review.zip
+            unzip -q review.zip review.json -d in
+          fi
+      - name: Judge
+        env:
+          MODULE: github.com/${{ job.workflow_repository }}/modules/gate@${{ job.workflow_sha }}
+        run: |
+          review=()
+          if [ -f in/review.json ]; then review=(--review in/review.json); fi
+          dagger api call -m "$MODULE" run --facts in/facts.json --rules in/rules.json "${review[@]}" -o out --progress=report
+          cp in/facts.json out/
+      # The record that tells if the project can turn on autoMerge.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gate
+          path: out
+          retention-days: 90
+
+  # Can write to the PR, so it only posts the text.
+  post:
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gate
+          path: out
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ inputs.pr }}
+        run: gh pr comment "$PR" --body-file out/gate.md
