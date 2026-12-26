@@ -76,6 +76,13 @@ async function findReview(get: Get, name: string, workflow: string, defaultBranc
   }
 }
 
+/** The door and the blast radius from the PR's text, as the `pr` skill writes them. `null` if it has neither. */
+function readClaim(body: string | null): Facts['claimedRisk'] {
+  const find = (name: string) => new RegExp(`^\\*\\*${name}:\\*\\*[ \\t]*([\\w-]+)`, 'im').exec(body ?? '')?.[1].toLowerCase();
+  const [door, blastRadius] = [find('Door'), find('Blast Radius')];
+  return door || blastRadius ? {door: door ?? 'not given', blastRadius: blastRadius ?? 'not given'} : null;
+}
+
 export async function collect(get: Get, {pr, reviewWorkflow = '.github/workflows/review.yml', ownRun}: Options) {
   const {default_branch} = await must(get, '');
   const change = await must(get, `/pulls/${pr}`);
@@ -112,6 +119,7 @@ export async function collect(get: Get, {pr, reviewWorkflow = '.github/workflows
     checks,
     reviewedCommit: review === undefined ? null : commit,
     approvedCommit: approved ? commit : null,
+    claimedRisk: readClaim(change.body),
   };
   return {facts, rules, review};
 }

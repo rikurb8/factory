@@ -7,7 +7,7 @@ const other = 'b'.repeat(40);
 const input = {requiredChecks: ['CI'], lowRisk: ['src/', 'docs/', 'README.md'], oneWay: ['src/migrations/'], needsTest: ['src/']};
 const waiting = readRules(input);
 const auto = readRules({...input, autoMerge: true});
-const review: Review = {complete: true, verdict: 'correct', proposal: {action: 'merge', why: 'fine'}, titles: []};
+const review: Review = {complete: true, verdict: 'correct', proposal: {action: 'merge', why: 'fine'}, titles: [], risk: {door: 'two-way', blastRadius: 'small'}};
 const facts = (changes: Partial<Facts> = {}): Facts =>
   readFacts({commit, files: [{path: 'src/a.ts'}, {path: 'src/a.test.ts'}], lines: 20, checks: [{name: 'CI', passed: true}], reviewedCommit: commit, ...changes});
 
@@ -35,6 +35,12 @@ const risky: Record<string, [Partial<Facts>, Review | undefined, RegExp]> = {
   'a review of an unknown commit': [{reviewedCommit: null}, review, /not about this commit/],
   'half a review': [{}, {...review, complete: false}, /incomplete/],
   'a review that wants changes': [{}, {...review, proposal: {action: 'request changes', why: 'x'}}, /does not propose merging/],
+  'a review that does not say the risk': [{}, {...review, risk: undefined}, /does not say how risky/],
+  'a one-way door': [{}, {...review, risk: {door: 'one-way', blastRadius: 'none'}}, /revert would not undo it, says the review/],
+  'a blast radius over the limit': [{}, {...review, risk: {door: 'two-way', blastRadius: 'medium'}}, /medium, more than small/],
+  'a risk in other words': [{}, {...review, risk: {door: 'Two-way', blastRadius: 'tiny'}}, /not say clearly[^]*unknown blast radius/],
+  'an author who sees more risk than the review': [{claimedRisk: {door: 'one-way', blastRadius: 'large'}}, review, /says the author[^]*author says the blast radius is large/],
+  'an author who sees less risk than the review': [{claimedRisk: {door: 'two-way', blastRadius: 'none'}}, review, /riskier than its author/],
   'a review with doubts': [{}, {...review, verdict: 'needs attention'}, /does not propose merging/],
 };
 for (const [name, [changes, given, reason]] of Object.entries(risky)) {
@@ -46,6 +52,22 @@ for (const [name, [changes, given, reason]] of Object.entries(risky)) {
     assert.equal(judge(facts({...changes, approvedCommit: commit}), auto, given).verdict, 'merge');
   });
 }
+
+test('the risk only ever adds reasons', () => {
+  const claimedRisk = {door: 'two-way', blastRadius: 'none'};
+  const none = {...review, risk: claimedRisk};
+  assert.equal(judge(facts({claimedRisk}), auto, none).verdict, 'merge');
+  // What the author says doesn't stand in for the review, and no risk is low enough to get past another rule.
+  assert.equal(judge(facts({claimedRisk}), auto, {...review, risk: undefined}).couldMergeAlone, false);
+  assert.equal(judge(facts({claimedRisk, lines: 201}), auto, none).couldMergeAlone, false);
+  assert.equal(judge(facts({claimedRisk, files: [{path: '.github/workflows/x.yml'}]}), auto, none).couldMergeAlone, false);
+});
+
+test('a project can allow a medium blast radius, but not a large one', () => {
+  const medium = {...review, risk: {door: 'two-way', blastRadius: 'medium'}};
+  assert.equal(judge(facts(), readRules({...input, autoMerge: true, maxBlastRadius: 'medium'}), medium).verdict, 'merge');
+  for (const maxBlastRadius of ['large', 'Small', '', 1]) assert.throws(() => readRules({...input, maxBlastRadius}));
+});
 
 test('an approval counts only for its own commit', () => {
   assert.equal(judge(facts({approvedCommit: commit}), waiting, review).verdict, 'merge');
@@ -69,7 +91,7 @@ test('rules that are missing, misspelled or of the wrong kind are errors', () =>
 });
 
 test('facts that are incomplete are errors', () => {
-  for (const changes of [{commit: 'abc1234'}, {approvedCommit: 'aaaaaaa'}, {files: []}, {lines: undefined}, {checks: undefined}, {checks: [{name: 'CI'}]}, {checks: [{name: 'CI', passed: 'false'}]}]) {
+  for (const changes of [{commit: 'abc1234'}, {approvedCommit: 'aaaaaaa'}, {files: []}, {lines: undefined}, {checks: undefined}, {checks: [{name: 'CI'}]}, {checks: [{name: 'CI', passed: 'false'}]}, {claimedRisk: {door: 'two-way'}}]) {
     assert.throws(() => facts(changes as Partial<Facts>), JSON.stringify(changes));
   }
 });

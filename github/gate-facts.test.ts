@@ -50,7 +50,7 @@ test('the gate understands the facts and the rules', async () => {
   const {facts, rules, review} = await read();
   readFacts(facts);
   readRules(rules);
-  assert.deepEqual(facts, {commit, files: [{path: 'a.ts'}], lines: 5, checks: [], reviewedCommit: null, approvedCommit: null});
+  assert.deepEqual(facts, {commit, files: [{path: 'a.ts'}], lines: 5, checks: [], reviewedCommit: null, approvedCommit: null, claimedRisk: null});
   assert.equal(review, undefined);
 });
 
@@ -125,6 +125,14 @@ test('a review that could be forged, is of another diff or is gone does not coun
     assert.equal(review, undefined, JSON.stringify([given, by]));
     assert.equal(facts.reviewedCommit, null);
   }
+});
+
+test('reads the risk that the author gives', async () => {
+  const claim = async (body: string | null) => (await read({'/pulls/1': {...pull, body}})).facts.claimedRisk;
+  assert.deepEqual(await claim('## Merge Danger\r\n\r\n**Door:** two-way\r\n\r\n**Blast Radius:** Small\r\n'), {door: 'two-way', blastRadius: 'small'});
+  assert.deepEqual(await claim('**Door:** One-way, it deletes data'), {door: 'one-way', blastRadius: 'not given'});
+  assert.equal(await claim('Fixes the door: two-way'), null);
+  assert.equal(await claim(null), null);
 });
 
 test('what can not be known for sure is an error', async () => {

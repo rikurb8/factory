@@ -17,12 +17,14 @@ dagger api call -m github.com/rikurb8/factory/modules/gate run \
   "lines": 42,
   "checks": [{"name": "CI", "passed": true}],
   "reviewedCommit": "<full commit id>",
-  "approvedCommit": null
+  "approvedCommit": null,
+  "claimedRisk": {"door": "two-way", "blastRadius": "small"}
 }
 ```
 
 List all checks of the commit; `"passed": null` is one that still runs. `approvedCommit` is the commit a person approved:
-the caller has to make sure that it was a person who may.
+the caller has to make sure that it was a person who may. `claimedRisk` is what the author says, and may be left out. It is
+the one fact that comes from the change, so it can only add a reason for a person.
 
 `rules.json` belongs to the project. Take it from the main branch, or a change could loosen the rules that judge it:
 
@@ -33,7 +35,25 @@ the caller has to make sure that it was a person who may.
 | `oneWay` | `[]` | Places inside those where a revert doesn't undo the change, such as migrations |
 | `needsTest` | `[]` | Places where a change must come with a test |
 | `maxLines`, `maxFiles` | 200, 10 | Larger changes need a person |
+| `maxBlastRadius` | `small` | The largest blast radius that needs no person: `none`, `small` or `medium` |
 | `autoMerge` | `false` | Merge a change that needs no person without an approval |
+
+## Risk
+
+The review says in `risk` how bad a wrong merge would be. Low risk clears nothing: all other rules still apply.
+
+- **`door`:** `two-way` if a revert undoes the change. `one-way` always needs a person.
+- **`blastRadius`:**
+
+| Value | Meaning |
+| --- | --- |
+| `none` | Nothing uses it yet, or only documentation changes |
+| `small` | One part of the project, and what uses it still works the same |
+| `medium` | Defaults or results change that others rely on |
+| `large` | Several parts, security or stored data. Always needs a person. |
+
+A person is also needed if the review doesn't say the risk, or finds more risk than the author does. The `review` module
+**doesn't say it yet**, so until then nothing can merge alone.
 
 ## Result
 
@@ -82,6 +102,7 @@ jobs:
 - **An approval counts** from a person with write access, for the current commit, if it is their last word. GitHub doesn't
   let people approve their own PRs. It also can't tell a person from an agent that uses the person's account.
 - **A request for changes** from someone with write access blocks, until they approve or it is dismissed.
+- **The author's risk** is read from `**Door:**` and `**Blast Radius:**` in the text of the PR.
 - **Skipped checks** are left out, so a required one is missing.
 
 `facts.json` and `gate.json` are kept as an artifact for 90 days. To see the facts on a laptop, in this repository:

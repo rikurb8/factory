@@ -3,6 +3,10 @@
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 
+export const radii = ['none', 'small', 'medium', 'large'];
+/** `door`: `two-way` if a revert undoes the change, else `one-way`. `blastRadius`: one of `radii`. The README defines them. */
+export type Risk = {door: string; blastRadius: string};
+
 /** What the caller knows about the change. It has to come from the platform (GitHub), never from the change itself. */
 export type Facts = {
   /** The full id of the commit that would be merged. */
@@ -17,6 +21,8 @@ export type Facts = {
   reviewedCommit?: string | null;
   /** The commit that a person approved. */
   approvedCommit?: string | null;
+  /** What the author says. The only fact that comes from the change, so it can add a reason for a person but never clear one. */
+  claimedRisk?: Risk | null;
 };
 
 /** What a project allows. Paths ending in / are folders; others are files. Read them from the main branch, not the change. */
@@ -31,12 +37,14 @@ export type Rules = {
   needsTest: string[];
   maxLines: number;
   maxFiles: number;
+  /** The largest blast radius that needs no person. Never `large`. */
+  maxBlastRadius: string;
   /** Merge a change that needs no person without an approval. */
   autoMerge: boolean;
 };
 
 /** The parts of review.json from the review module that count here. */
-export type Review = {complete: boolean; verdict: string; proposal: {action: string; why: string}; titles: string[]};
+export type Review = {complete: boolean; verdict: string; proposal: {action: string; why: string}; titles: string[]; risk?: Risk};
 
 /**
  * - `merge`: go ahead.
@@ -55,7 +63,7 @@ export type Decision = {
   blockers: string[];
 };
 
-const defaults: Omit<Rules, 'requiredChecks'> = {lowRisk: [], oneWay: [], needsTest: [], maxLines: 200, maxFiles: 10, autoMerge: false};
+const defaults: Omit<Rules, 'requiredChecks'> = {lowRisk: [], oneWay: [], needsTest: [], maxLines: 200, maxFiles: 10, maxBlastRadius: 'small', autoMerge: false};
 
 type Kind = 'string' | 'number' | 'boolean' | 'strings';
 function expect(value: unknown, kind: Kind, name: string) {
@@ -68,12 +76,13 @@ function expect(value: unknown, kind: Kind, name: string) {
 /** Anything unknown or misspelled is an error: a rule that is silently ignored would let changes through. */
 export function readRules(input: Record<string, unknown>): Rules {
   const kinds: Record<keyof Rules, Kind> = {
-    requiredChecks: 'strings', lowRisk: 'strings', oneWay: 'strings', needsTest: 'strings', maxLines: 'number', maxFiles: 'number', autoMerge: 'boolean',
+    requiredChecks: 'strings', lowRisk: 'strings', oneWay: 'strings', needsTest: 'strings', maxLines: 'number', maxFiles: 'number', maxBlastRadius: 'string', autoMerge: 'boolean',
   };
   for (const name of Object.keys(input)) if (!(name in kinds)) throw new Error(`unknown rule: ${name}`);
   const rules = {...defaults, ...input} as Rules;
   for (const [name, kind] of Object.entries(kinds)) expect(rules[name as keyof Rules], kind, name);
   if (!rules.requiredChecks.length) throw new Error('requiredChecks must name at least one check');
+  if (!radii.slice(0, -1).includes(rules.maxBlastRadius)) throw new Error(`maxBlastRadius must be one of ${radii.slice(0, -1).join(', ')}`);
   return rules;
 }
 
@@ -95,6 +104,7 @@ export function readFacts(input: any): Facts {
     expect(name, 'string', 'the name of a check');
     if (passed !== null) expect(passed, 'boolean', `passed of ${name}`);
   }
+  if (input.claimedRisk != null) for (const name of ['door', 'blastRadius']) expect(input.claimedRisk[name], 'string', `${name} of claimedRisk`);
   return input;
 }
 
@@ -103,6 +113,16 @@ const isTest = (path: string) => /(^|\/)(tests?|__tests__|e2e)\/|[._](test|spec)
 /** Names come from the change, so they must not be able to write Markdown. */
 const code = (text: string) => `\`${text.replace(/[`\r\n]/g, '?').slice(0, 200)}\``;
 const names = (paths: string[]) => paths.slice(0, 10).map(code).join(', ') + (paths.length > 10 ? ` and ${paths.length - 10} more` : '');
+
+/** Why a risk needs a person. Anything but a clear answer does. */
+function weigh({door, blastRadius}: Risk, max: string, who: string) {
+  const reasons: string[] = [];
+  if (door === 'one-way') reasons.push(`a revert would not undo it, says the ${who}`);
+  else if (door !== 'two-way') reasons.push(`the ${who} does not say clearly if a revert undoes it: ${code(door)}`);
+  if (!radii.includes(blastRadius)) reasons.push(`the ${who} gives an unknown blast radius: ${code(blastRadius)}`);
+  else if (radii.indexOf(blastRadius) > radii.indexOf(max)) reasons.push(`the ${who} says the blast radius is ${blastRadius}, more than ${max}`);
+  return reasons;
+}
 
 export function judge(facts: Facts, rules: Rules, review?: Review): Decision {
   const blockers = [
@@ -129,7 +149,16 @@ export function judge(facts: Facts, rules: Rules, review?: Review): Decision {
     if (facts.reviewedCommit !== facts.commit) reasons.push('the review is not about this commit');
     if (review.complete !== true) reasons.push('the review is incomplete');
     if (review.proposal?.action !== 'merge' || review.verdict !== 'correct') reasons.push('the review does not propose merging without changes');
+    if (typeof review.risk?.door !== 'string' || typeof review.risk.blastRadius !== 'string') reasons.push('the review does not say how risky it is');
+    else {
+      reasons.push(...weigh(review.risk, rules.maxBlastRadius, 'review'));
+      const claim = facts.claimedRisk;
+      if (claim && ((review.risk.door === 'one-way' && claim.door === 'two-way') || (radii.includes(claim.blastRadius) && radii.indexOf(review.risk.blastRadius) > radii.indexOf(claim.blastRadius)))) {
+        reasons.push('the review finds it riskier than its author says');
+      }
+    }
   }
+  if (facts.claimedRisk) reasons.push(...weigh(facts.claimedRisk, rules.maxBlastRadius, 'author'));
 
   const approved = facts.approvedCommit === facts.commit;
   const couldMergeAlone = !blockers.length && !reasons.length;
