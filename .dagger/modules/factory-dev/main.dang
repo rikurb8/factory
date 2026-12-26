@@ -81,6 +81,7 @@ type FactoryDev {
     let rules = directory.withNewFile("r", toJSON({{requiredChecks: ["CI"], lowRisk: ["docs/"], autoMerge: true}})).file("r")
     let review = directory.withNewFile("v", toJSON({{
       complete: true, verdict: "correct", proposal: {{action: "merge", why: "fine"}}, titles: [] :: [String!]!,
+      risk: {{door: "two-way", blastRadius: "small"}},
     }})).file("v")
     container.from("node:26-bookworm-slim")
       .withFile("/with.json", gate.run(facts: facts, rules: rules, review: review).file("gate.json"))
