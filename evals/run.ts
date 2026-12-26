@@ -1,23 +1,28 @@
 // Runs the modules with real models on cases with a known answer: `node evals/run.ts [case]...`. It costs a few cents and
 // needs OPENCODE_API_KEY, so CI doesn't run it. Run it after changing a prompt, a default model or how pi is called.
 import assert from 'node:assert/strict';
-import {execFile} from 'node:child_process';
-import {mkdtempSync, readFileSync} from 'node:fs';
+import {spawn} from 'node:child_process';
+import {closeSync, mkdtempSync, openSync, readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {promisify} from 'node:util';
 
 const root = join(import.meta.dirname, '..');
 const file = (path: string) => join(import.meta.dirname, 'cases', path);
 const out = mkdtempSync(join(tmpdir(), 'factory-evals-'));
 const node = 'node:26-bookworm';
 
-/** Calls a module and gives back the folder with its result. */
+/** Calls a module and gives back the folder with its result. What Dagger prints goes to a file next to it. */
 async function run(name: string, module: string, args: Record<string, string>) {
   const result = join(out, `${name}-${module}`);
   const flags = Object.entries(args).flatMap(([key, value]) => [`--${key}`, value]);
-  await promisify(execFile)('dagger', ['api', 'call', '-m', `./modules/${module}`, 'run', ...flags, '-o', result, '--progress=report'],
-    {cwd: root, timeout: 20 * 60_000, maxBuffer: 64 * 1024 * 1024});
+  // A file and not a pipe: Dagger can leave a Docker credential helper behind that keeps a pipe open, and then
+  // `execFile` waits for it after Dagger is done.
+  const log = openSync(`${result}.log`, 'w');
+  const code = await new Promise<number | null>((resolve, reject) => {
+    spawn('dagger', ['api', 'call', '-m', `./modules/${module}`, 'run', ...flags, '-o', result, '--progress=report'],
+      {cwd: root, timeout: 20 * 60_000, stdio: ['ignore', log, log]}).on('error', reject).on('exit', resolve);
+  }).finally(() => closeSync(log));
+  if (code !== 0) throw new Error(`${module} ${code === null ? 'was stopped' : 'failed'}, see ${result}.log\n${readFileSync(`${result}.log`, 'utf8').trim().slice(-2_000)}`);
   return result;
 }
 const json = (dir: string, name: string) => JSON.parse(readFileSync(join(dir, name), 'utf8'));
