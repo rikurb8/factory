@@ -15,7 +15,7 @@ import {oneOf, obj, str} from '@earendil-works/pi-schema';
  * - `done`: the agent says so, and every check passed.
  * - `blocked`: the agent needs an answer from a person.
  * - `checks failed`: they still failed after the last round.
- * - `stopped`: out of time, or the model failed. The same task with the same session goes on from here.
+ * - `stopped`: out of time or money, or the model failed. The same task with the same session goes on from here.
  */
 export type Status = 'done' | 'blocked' | 'checks failed' | 'stopped';
 export type Check = {command: string; passed: boolean; output: string};
@@ -29,6 +29,8 @@ export type Job = {
   /** Holds the conversation. Give it to a later run to go on with it. */
   session: string;
   milliseconds: number;
+  /** Dollars this run may spend, by the prices pi knows. Earlier runs of the session don't count. */
+  maxCost: number;
 };
 
 // The agent gets the task once, and then this many chances to repair what the checks found.
@@ -73,8 +75,8 @@ const tail = (text: string) => (text.length > maxOutput ? `[start cut off]\n${te
 export const repairPrompt = (failed: Check[]) =>
   `These checks fail. Fix the cause, then call \`finish\` again.\n\n${failed.map(({command, output}) => `$ ${command}\n${output}`).join('\n\n')}`;
 
-/** Only the signal's own reason means that this run's deadline stopped it. */
-export const isTimeUp = (error: unknown, timeUp: AbortSignal) => timeUp.aborted && error === timeUp.reason;
+/** The run reached one of its limits. Its message is for the person who reads the report. */
+class LimitReached extends Error {}
 
 /** Where a run is, saved before each message, so a later run knows which message to go on from. */
 type Progress = {task: string; round: number; message: number; prompt: string};
@@ -88,8 +90,9 @@ export async function implement(job: Job, models: MutableModels): Promise<Report
   let progress: Progress = saved?.task === id ? saved : {task: id, round: 0, message: (saved?.message ?? -1) + 1, prompt: job.task};
   save(progress);
 
-  const timeUp = AbortSignal.timeout(job.milliseconds);
-  const context = withAbortSignal(timeUp, BACKGROUND_CONTEXT);
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(new LimitReached('Out of time.')), job.milliseconds);
+  const context = withAbortSignal(limit.signal, BACKGROUND_CONTEXT);
   const env = new NodeExecutionEnv({cwd: job.work});
   const registry = createRegistry();
   registry.install(CodingTools);
@@ -99,16 +102,21 @@ export async function implement(job: Job, models: MutableModels): Promise<Report
   const runCheck = async (command: string): Promise<Check> => {
     let output = '';
     const result = await env.exec(command, {onOutput: (text) => { output = (output + text).slice(-2 * maxOutput); }}, context);
-    timeUp.throwIfAborted();
+    limit.signal.throwIfAborted();
     if (!result.ok) output += `\n${result.error.message}`;
     return {command, passed: result.ok && result.value.exitCode === 0, output: tail(output)};
   };
 
+  const totalCost = async () => Object.values((await harness.usage(BACKGROUND_CONTEXT)).models).reduce((sum, {cost}) => sum + cost.total, 0);
+  const earlier = await totalCost();
+  // A model reports its price after it answered, so a run can go over by one answer.
+  const watch = setInterval(async () => {
+    const spent = (await totalCost().catch(() => earlier)) - earlier; // it fails once the harness is closed
+    if (spent >= job.maxCost) limit.abort(new LimitReached(`Spent $${spent.toFixed(2)}, and the limit is $${job.maxCost.toFixed(2)}.`));
+  }, 250);
+
   let checks: Check[] = [];
-  const report = async (status: Status, summary: string): Promise<Report> => {
-    const {models: spent} = await harness.usage(BACKGROUND_CONTEXT);
-    return {status, summary, checks, cost: Object.values(spent).reduce((sum, {cost}) => sum + cost.total, 0)};
-  };
+  const report = async (status: Status, summary: string): Promise<Report> => ({status, summary, checks, cost: await totalCost()});
 
   try {
     const agent = {model: job.model, cwd: job.work, maxTurns};
@@ -148,9 +156,11 @@ export async function implement(job: Job, models: MutableModels): Promise<Report
       save(progress);
     }
   } catch (error) {
-    if (!isTimeUp(error, timeUp)) throw error;
-    return await report('stopped', 'Out of time.');
+    if (!(error instanceof LimitReached)) throw error;
+    return await report('stopped', error.message);
   } finally {
+    clearTimeout(timer);
+    clearInterval(watch);
     // Stops what is still running and keeps it in the session as unfinished work.
     await harness.close(BACKGROUND_CONTEXT);
   }

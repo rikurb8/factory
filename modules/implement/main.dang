@@ -50,11 +50,15 @@ type Implement {
     After this time the agent is stopped. The patch and the session so far are kept.
     """
     minutes: Int! = 30,
+    """
+    After spending this many dollars on the model the agent is stopped, in the same way. Each run has its own budget.
+    """
+    maxCost: Float! = 2.0,
   ): Directory! @cache(policy: FunctionCachePolicy.NEVER) {
     let before = directory.withDirectory(".", source, exclude: [".git"], gitignore: true)
     let start = if (patch == null) { before } else { before.withPatchFile(patch) }
     let earlier = if (session == null) { directory } else { session }
-    let config = toJSON({{model: model, checks: checks, minutes: minutes, keyName: apiKeyName}})
+    let config = toJSON({{model: model, checks: checks, minutes: minutes, maxCost: maxCost, keyName: apiKeyName}})
 
     let done = environment
       .withUser("0")

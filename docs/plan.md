@@ -32,7 +32,7 @@ Turn what goes wrong into cases in `evals/`.
 - **Gate:** says if a change is ready for a person. It needs results that name the commit they are about.
 - **Hooking up:** what starts a run, how many rounds of fixing, where sessions are kept. Pushes with the default
   `GITHUB_TOKEN` don't start other workflows, so this needs a GitHub App or explicit starts.
-- **Limits on spending and network access** for `implement`, before it runs without a person watching.
+- **A limit on network access** for `implement`, before it runs without a person watching.
 
 A person always decides what is merged.
 
