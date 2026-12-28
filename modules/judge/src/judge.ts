@@ -19,10 +19,17 @@ const maxRubric = 20_000;
 // GitHub refuses comments over 65,536 characters.
 const maxDetails = 50_000;
 
+/** Fails if the rubric is empty or too long: judges that see half of it would judge by something else. */
+export function readRubric(text: string) {
+  if (!text.trim()) throw new Error('the rubric is empty');
+  if (text.length > maxRubric) throw new Error(`the rubric is longer than ${maxRubric} characters`);
+  return text;
+}
+
 export const judgePrompt = ({rubric, first, second}: {rubric: string; first: string; second: string}) => `Two versions of the same work are below, the first and the second. Decide which one is better by the rubric, and by nothing else. You have no tools: the two versions are all you can see.
 
 <rubric>
-${rubric.slice(0, maxRubric)}
+${rubric}
 </rubric>
 
 Go through the rubric point by point, and say for each what you find in the two versions. Then decide.
@@ -91,7 +98,7 @@ if (import.meta.main) {
   const [input, output, ...models] = process.argv.slice(2);
   if (!models.length) throw new Error('usage: node judge.ts <in> <out> <model>...');
   const [rubric, a, b] = ['rubric', 'a', 'b'].map((name) => readFileSync(join(input, name), 'utf8'));
-  if (!rubric.trim()) throw new Error('the rubric is empty');
+  readRubric(rubric);
 
   const asked = models.flatMap((model) => (['a', 'b'] as const).map((first) => ({model, first})));
   const answers = await Promise.allSettled(asked.map(async ({model, first}) =>

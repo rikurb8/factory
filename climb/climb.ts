@@ -1,5 +1,7 @@
 // Improves a project towards a goal, round by round: an agent changes it, the change is measured on a clean copy, and it
 // is kept only if it is better than the best so far. This file decides; run.ts calls the modules.
+import {posix} from 'node:path';
+import {readRubric} from '../modules/judge/src/judge.ts';
 
 /** The measure prints a number on its last line. `margin`: how much better a change must be to count. */
 export type ByNumber = {number: 'higher' | 'lower'; margin: number; runs: number; target?: number};
@@ -66,8 +68,8 @@ export function readGoal(json: string, read: (path: string) => string): Goal {
   const checks = list('checks');
   // The verify module takes one command per line.
   if ([show, ...checks].some((command) => command.includes('\n'))) fail('a command of the goal must be one line: put anything longer in a script');
-  const protect = list('protect').map((path) => path.replace(/\/+$/, ''));
-  if (protect.some((path) => !path || path.startsWith('/') || path.split('/').includes('..'))) fail('"protect" of the goal takes paths inside the project');
+  const protect = list('protect').map((path) => posix.normalize(path).replace(/\/+$/, '')); // as git writes them in a patch
+  if (protect.some((path) => !path || path === '.' || path.startsWith('/') || path.split('/').includes('..'))) fail('"protect" of the goal takes paths inside the project');
   return {task, checks, show, protect, better: readBetter(goal.better ?? {}, read)};
 }
 
@@ -77,7 +79,7 @@ function readBetter({number, margin, runs, target, rubric, ...others}: Record<st
   if (rubric !== undefined) {
     if (typeof rubric !== 'string' || !rubric.trim()) fail('"rubric" of the goal must name a file');
     if (margin !== undefined || runs !== undefined || target !== undefined) fail('"margin", "runs" and "target" are for a goal with "number"');
-    return {rubric: read(rubric as string).trim() || fail(`the rubric ${rubric} is empty`)};
+    return {rubric: readRubric(read(rubric as string).trim() || fail(`the rubric ${rubric} is empty`))};
   }
   if (number !== 'higher' && number !== 'lower') fail('"number" of the goal must be "higher" or "lower"');
   if (margin !== undefined && !(typeof margin === 'number' && margin >= 0)) fail('"margin" of the goal must be a number, 0 or more');

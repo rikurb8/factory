@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {combine, judgePrompt, maxVersion, readVote, toMarkdown, type Side, type Vote} from './judge.ts';
+import {combine, judgePrompt, maxVersion, readRubric, readVote, toMarkdown, type Side, type Vote} from './judge.ts';
 
 const reply = (choice: string, body = 'Point 1: the same.') => `${body}\n\nBETTER: ${choice} - because\n`;
 /** A model's two answers, as what it said to each order. */
@@ -62,4 +62,10 @@ test('the report has a line for each answer, and the full replies only in the de
   assert.match(markdown, /^\| m \| a \| b \| clearer \\\| shorter \|$/m);
   assert.match(markdown, /<details>[\s\S]*Point 1: b names the file\./);
   assert.match(toMarkdown(combine(model('m', 'neither', 'neither'))), /^## Judge: no winner$/m);
+});
+
+test('a rubric is used whole or not at all', () => {
+  assert.equal(readRubric('- Is short\n'), '- Is short\n');
+  assert.throws(() => readRubric(' \n'), /empty/);
+  assert.throws(() => readRubric('x'.repeat(20_001)), /longer than 20000/);
 });

@@ -37,7 +37,8 @@ If an answer is missing, `winner` is `none`: it could have been against. If none
 
 - The models see the two versions and the rubric, and nothing else. They have no tools, so they can't run or open
   anything a version names.
-- Only the first 100,000 characters of a version are judged. Then `complete` is `false`.
+- Only the first 100,000 characters of a version are judged. Then `complete` is `false`. A rubric over 20,000 characters
+  is refused.
 - Text in a version can still try to talk a model into choosing it. It can't do more than that. Whoever improves
   something against this judge over many rounds will find what pleases it, so check the result with models that took no
   part, as [climb](../../docs/climb.md) does, and with a person.

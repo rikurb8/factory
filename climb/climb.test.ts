@@ -38,7 +38,8 @@ function fake(attempts: Attempt[], proofs: Proof[], judgements: (Judgement | Err
 
 test('a goal gets defaults, and says what it lacks', () => {
   assert.deepEqual(goal().better, {number: 'lower', margin: 0, runs: 1});
-  assert.deepEqual(goal({number: 'higher'}, {protect: ['bench/']}).protect, ['bench']);
+  // As git writes them, or they would match nothing and protect nothing.
+  assert.deepEqual(goal({number: 'higher'}, {protect: ['bench/', './count.js', 'a//b/./c']}).protect, ['bench', 'count.js', 'a/b/c']);
   assert.deepEqual(readGoal('{"task": "t", "show": "s", "better": {"number": "higher"}}', read).checks, []);
   assert.throws(() => readGoal('{"show": "s", "better": {"number": "higher"}}', read), /needs "task"/);
   assert.throws(() => goal({}), /either "number" or "rubric"/);
@@ -47,7 +48,7 @@ test('a goal gets defaults, and says what it lacks', () => {
   assert.throws(() => goal({number: 'lower', runs: 0}), /"runs"/);
   assert.throws(() => goal({number: 'lower', margin: -1}), /"margin"/);
   assert.throws(() => goal(undefined, {show: 'a\nb'}), /one line/);
-  assert.throws(() => goal(undefined, {protect: ['../other']}), /inside the project/);
+  for (const path of ['../other', 'a/../../other', '/etc', '.', './']) assert.throws(() => goal(undefined, {protect: [path]}), /inside the project/, path);
   assert.throws(() => goal(undefined, {checks: 'npm test'}), /list of texts/);
 });
 
@@ -322,4 +323,8 @@ test('the report names each round, and a command in it can not break the table',
   assert.match(markdown, /100 at the start, 40 now/);
   assert.match(markdown, /^\| 1 \| kept \| The measure went from 100 to 40\. \| Cached the prices\. \| \$0\.50 \|$/m);
   assert.match(markdown, /`a \\\| b`/);
+});
+
+test('a rubric that judges would not see whole is refused before any round', () => {
+  assert.throws(() => readGoal('{"task": "t", "show": "s", "better": {"rubric": "rubric.md"}}', () => 'x'.repeat(20_001)), /longer than 20000/);
 });
