@@ -1,7 +1,6 @@
 // Runs an agent until it calls `finish` with something that is good enough. What the agent is for is a `Role`: this file
 // knows only the conversation, its limits and how to go on with it. The conversation is a pi-durable one, so a run that
 // stops half way continues where it was, and a finished one can be given more to do.
-import {createHash} from 'node:crypto';
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {BACKGROUND_CONTEXT, withAbortSignal} from '@earendil-works/chord/context';
@@ -41,8 +40,11 @@ export type Role<Result, Report> = {
   receive(result: Result | undefined, exec: Exec): Promise<{report: Report; repair?: string} | undefined>;
 };
 
-/** `stopped`: why there is no report. The same task with the same session goes on from here. */
-export type Ended<Report> = {cost: number} & ({report: Report} | {stopped: string});
+/**
+ * `stopped`: why there is no report. The same task with the same session goes on from here. `last` is the report that the
+ * agent was asked to repair, if it had one in this run. `asked`: every task of the session, word for word.
+ */
+export type Ended<Report> = {cost: number; asked: string[]} & ({report: Report} | {stopped: string; last?: Report});
 
 /** What a run of a module gives back: files for /out, by name. `job` is what `main.ts` got, with the module's own options. */
 export type Program = (job: AgentJob & {options: Record<string, unknown>}, models: MutableModels) => Promise<Record<string, string>>;
@@ -57,16 +59,24 @@ const tail = (text: string) => (text.length > maxOutput ? `[start cut off]\n${te
 /** The run reached one of its limits. Its message is for the person who reads the report. */
 class LimitReached extends Error {}
 
+/** `--max-cost` as main.dang passes it on. With Dagger 1.0 a `Float` that someone gives is a string: `2` or `"2"`. */
+export function readDollars(json: string): number {
+  const dollars = json ? Number(JSON.parse(json)) : NaN;
+  if (!(dollars > 0)) throw new Error(`not an amount of dollars: ${json}`);
+  return dollars;
+}
+
 /** Where a run is, saved before each message, so a later run knows which message to go on from. */
-type Progress = {task: string; round: number; message: number; prompt: string};
+type Progress = {asked: string[]; finished: boolean; round: number; message: number; prompt: string};
 
 export async function runAgent<Result, Report>(job: AgentJob, role: Role<Result, Report>, models: MutableModels): Promise<Ended<Report>> {
   mkdirSync(job.session, {recursive: true});
   const progressFile = join(job.session, 'progress.json');
   const save = (progress: Progress) => writeFileSync(progressFile, JSON.stringify(progress));
-  const id = createHash('sha256').update(job.task).digest('hex').slice(0, 16);
   const saved: Progress | undefined = existsSync(progressFile) ? JSON.parse(readFileSync(progressFile, 'utf8')) : undefined;
-  let progress: Progress = saved?.task === id ? saved : {task: id, round: 0, message: (saved?.message ?? -1) + 1, prompt: job.task};
+  // The same text means "go on" only after a run that was stopped. After a finished one it is said again, such as "yes".
+  const goesOn = saved && !saved.finished && saved.asked?.at(-1) === job.task;
+  let progress: Progress = goesOn ? saved : {asked: [...(saved?.asked ?? []), job.task], finished: false, round: 0, message: (saved?.message ?? -1) + 1, prompt: job.task};
   save(progress);
 
   const limit = new AbortController();
@@ -99,18 +109,22 @@ export async function runAgent<Result, Report>(job: AgentJob, role: Role<Result,
   const totalCost = async () => Object.values((await harness.usage(BACKGROUND_CONTEXT)).models).reduce((sum, {cost}) => sum + cost.total, 0);
   const earlier = await totalCost();
   // A model reports its price after it answered, so a run can go over by one answer.
-  const watch = setInterval(async () => {
+  const checkCost = async () => {
     const spent = (await totalCost().catch(() => earlier)) - earlier; // it fails once the harness is closed
     if (spent >= job.maxCost) limit.abort(new LimitReached(`Spent $${spent.toFixed(2)}, and the limit is $${job.maxCost.toFixed(2)}.`));
-  }, 250);
+  };
+  const watch = setInterval(checkCost, 250);
 
-  const stopped = async (why: string) => ({stopped: why, cost: await totalCost()});
+  let last: Report | undefined;
+  const stopped = async (why: string) => ({stopped: why, last, asked: progress.asked, cost: await totalCost()});
 
   try {
     const agent = {model: job.model, cwd: job.work, maxTurns};
     const root = await harness.root(BACKGROUND_CONTEXT, {agent});
     // A session brings the choices of the run before; this run's own count.
     await root.configure(agent, BACKGROUND_CONTEXT);
+    // Otherwise a new task waits until the agent is done with the work that was stopped.
+    if (!goesOn) await root.abort(context);
 
     for (;;) {
       // An id the conversation has seen before finds that message again instead of sending it twice.
@@ -127,12 +141,18 @@ export async function runAgent<Result, Report>(job: AgentJob, role: Role<Result,
       const said = answer?.model?.[0];
       const call = said?.role === 'assistant' ? said.content.find((part) => part.type === 'toolCall' && part.name === finish.name) : undefined;
       const received = await role.receive(call?.type === 'toolCall' ? (call.arguments as Result) : undefined, exec);
-      if (received && (!received.repair || progress.round === maxRepairs)) return {report: received.report, cost: await totalCost()};
+      if (received && (!received.repair || progress.round === maxRepairs)) {
+        save({...progress, finished: true});
+        return {report: received.report, asked: progress.asked, cost: await totalCost()};
+      }
+      last = received?.report;
       if (progress.round === maxRepairs) return await stopped('The agent never said that it was finished.');
 
       const prompt = received?.repair ?? 'You stopped without calling `finish`. Go on if the task is not done, then call it.';
       progress = {...progress, round: progress.round + 1, message: progress.message + 1, prompt};
       save(progress);
+      await checkCost();
+      limit.signal.throwIfAborted();
     }
   } catch (error) {
     if (!(error instanceof LimitReached)) throw error;

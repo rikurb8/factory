@@ -55,7 +55,7 @@ type Implement {
     """
     maxCost: Float! = 2.0,
   ): Directory! @cache(policy: FunctionCachePolicy.NEVER) {
-    let before = directory.withDirectory(".", source, exclude: [".git"], gitignore: true)
+    let before = clean(source)
     let done = agent(
       task: task,
       source: source,
@@ -87,27 +87,53 @@ type Implement {
     JSON for the program.
     """
     options: String! = "{}",
+    """
+    The first message to the agent, or the next one with a session.
+    """
     task: File!,
+    """
+    The project's files. What its .gitignore names is left out, and .git too, because it can hold credentials.
+    """
     source: Directory!,
+    """
+    A patch to apply to the source first.
+    """
     patch: File = null,
+    """
+    out/session/ of an earlier run.
+    """
     session: Directory = null,
+    """
+    The container the agent works in, with the project's tools. Commands run as user 1000, not as root.
+    """
     environment: Container!,
+    """
+    A pi model id.
+    """
     model: String!,
+    """
+    The key of the model's provider.
+    """
     apiKey: Secret!,
+    """
+    The environment variable in which pi looks for that key.
+    """
     apiKeyName: String!,
+    """
+    After this time the agent is stopped.
+    """
     minutes: Int!,
     """
-    Dollars, as `toJSON` writes them: with Dagger 1.0 a `Float` can't be passed to a function of another module.
+    After spending this much the agent is stopped. Dollars, as `toJSON` writes them: with Dagger 1.0 a `Float` can't be passed to a function of another module.
     """
     maxCost: String!,
   ): Directory! @cache(policy: FunctionCachePolicy.NEVER) {
-    let clean = directory.withDirectory(".", source, exclude: [".git"], gitignore: true)
-    let start = if (patch == null) { clean } else { clean.withPatchFile(patch) }
+    let start = if (patch == null) { clean(source) } else { clean(source).withPatchFile(patch) }
     let earlier = if (session == null) { directory } else { session }
-    let own = "/factory/modules/implement/src"
-    let other = "/factory/modules/program/src/program.ts"
+    let runner = "/factory/modules/implement/src"
+    let programFile = "/factory/modules/program/src/program.ts"
     let config = toJSON({{
-      program: if (program == null) { own + "/implement.ts" } else { other },
+      program: if (program == null) { runner + "/implement.ts" } else { programFile },
       options: fromJSON(options),
       model: model,
       minutes: minutes,
@@ -118,7 +144,7 @@ type Implement {
       .withUser("0")
       .withDirectory("/factory", runtime)
 
-    let done = (if (program == null) { base } else { base.withFile(other, program) })
+    let done = (if (program == null) { base } else { base.withFile(programFile, program) })
       .withNewFile("/factory/config.json", config)
       .withFile("/factory/task", task)
       .withDirectory("/factory/home", directory, owner: "1000:1000")
@@ -129,7 +155,7 @@ type Implement {
       .withEnvVariable("RUN", Random.string)
       .withMountedSecret("/factory/key", apiKey, mode: 256) # 0400: main.ts reads it as root, and nobody can after that
       .withExec(
-        ["/factory/lib/ld.so", "--library-path", "/factory/lib", "/factory/node", own + "/main.ts", "/factory/config.json"],
+        ["/factory/lib/ld.so", "--library-path", "/factory/lib", "/factory/node", runner + "/main.ts", "/factory/config.json"],
         useEntrypoint: false,
         disableDaggerInDagger: true,
       )
@@ -137,6 +163,11 @@ type Implement {
     directory
       .withDirectory("out", done.directory("/out"))
       .withDirectory("work", done.directory("/work"))
+  }
+
+  # What the agent may see. Not the .git of a repository inside this one either.
+  let clean(source: Directory!): Directory! {
+    directory.withDirectory(".", source, exclude: ["**/.git"], gitignore: true)
   }
 
   # What git would commit, so files the project ignores (node_modules, build output) stay out of the patch.

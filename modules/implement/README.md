@@ -46,7 +46,7 @@ All of these end the call well, so scripts have to read `status`. The call fails
 ## Go on with a session
 
 The conversation is stored with [pi-durable](https://github.com/earendil-works/pi/tree/main/packages/durable), step by
-step. The files are not in it, so give those too:
+step. The files are not in it, so give those too. A new task replaces work that was stopped:
 
 ```sh
 # The same task: the agent goes on where it was stopped.

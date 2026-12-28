@@ -83,5 +83,7 @@ read: treat it like the source.
 - It is what one model understood. `ready` means that it has no questions, not that it is right.
 - It can miss the question that matters, or put it under *Assumed*. Read that part first.
 - The brief is one change. For a larger task it takes the first part that is useful alone, and names the others.
-- A brief over 500 words goes back to the agent to be shortened, up to three times. After that you get it as it is.
+- A brief over 500 words goes back to the agent to be shortened, up to three times. If it is still too long after that, or
+  the time or money is gone, you get it as it is, and `brief.md` says so.
+- It can name a wrong result as proof. Check the examples in the brief.
 - `brief.md` is cut off after 60,000 characters, so that it fits in a GitHub comment. `brief.json` has all of it.

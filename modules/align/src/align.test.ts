@@ -55,6 +55,32 @@ test('an answer goes on with the conversation, and the new brief replaces the ol
   assert.deepEqual(report.asked, ['Write ok', 'A failed call.']);
 });
 
+test('the same answer to another question counts as a new one', async () => {
+  const {run, script, faux} = setup([finish({questions: [question]})]);
+  await run();
+  script([finish({questions: [{...question, question: 'And for the whole run?'}]}), finish()]);
+  assert.equal((await run({task: 'Yes'})).status, 'questions');
+  const report = await run({task: 'Yes'});
+  assert.equal(report.status, 'ready');
+  assert.deepEqual(report.asked, ['Write ok', 'Yes', 'Yes']);
+  assert.equal(faux.state.callCount, 3);
+});
+
+test('a brief without a goal, a change or a proof goes back to the agent', async () => {
+  for (const empty of [{goal: ''}, {change: ''}, {proof: []}]) {
+    const {run, faux} = setup([finish(empty), finish()]);
+    assert.deepEqual((await run()).brief, brief);
+    assert.equal(faux.state.callCount, 2);
+  }
+});
+
+test('a brief that was still too long when the money ran out is not lost', async () => {
+  const {run} = setup([finish({design: 'word '.repeat(600)}), finish()], 5);
+  const report = await run();
+  assert.equal(report.status, 'ready');
+  assert.match(toMarkdown(report), /^# Brief: ready\n\n\*\*This has 617 words/);
+});
+
 test('without a brief it says so, and the same task goes on', async () => {
   const {run, script} = setup([say('', {stopReason: 'error', errorMessage: 'invalid api key'})]);
   const report = await run();
@@ -69,6 +95,7 @@ const report = (changes: Partial<Brief> = {}, asked = ['Give checks a limit']): 
 test('the markdown leaves out what is empty and ends with the words of the person', () => {
   const text = toMarkdown(report({}, ['Give checks a limit\n# now', 'Per check.']));
   assert.deepEqual(text.match(/^#+ .*/gm), ['# Brief: ready', '## Goal', '## Change', '## Proof', '## What was asked for']);
+  assert.match(toMarkdown(report({}, ['a\r# b\r\nc'])), /> a\n> # b\n> c\n$/);
   assert.match(text, /The task:\n\n> Give checks a limit\n> # now\n\nSaid later:\n\n> Per check\.\n$/);
 });
 

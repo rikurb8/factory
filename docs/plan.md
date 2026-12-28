@@ -42,7 +42,7 @@ Turn what goes wrong into cases in `evals/`.
 - **Hooking up:** `gate.yml` posts a verdict on a PR when a person starts it. Open: what starts a run, how many rounds of
   fixing, where sessions are kept. Pushes with the default `GITHUB_TOKEN` don't start other workflows, so this needs a
   GitHub App or explicit starts.
-- **A limit on network access** for `implement`, before it runs without a person watching.
+- **A limit on network access** for `implement` and `align`, before it runs without a person watching.
 
 ## Towards merging automatically
 
@@ -59,7 +59,7 @@ What a revert doesn't undo, such as a data migration or a published package, alw
 
 ## Decisions
 
-- **pi-durable only in `implement`.** An agent's run is long and worth continuing. `review` is one question to each model
+- **pi-durable only for agents,** in `implement` and `align`. An agent's run is long and worth continuing. `review` is one question to each model
   and `verify` has no model, so starting again is simpler.
 - **`align` is there for what `implement` doesn't notice.** An agent that is `blocked` says so. One that misunderstood the
   task delivers a good patch for something else, and that shows only in review. The habits come from

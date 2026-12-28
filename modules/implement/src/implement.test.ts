@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {test} from 'node:test';
+import {readDollars} from './agent.ts';
 import {bash, call, say, setupAgent} from './faux.ts';
 import {implement, toMarkdown, type Job} from './implement.ts';
 
@@ -100,6 +101,28 @@ test('out of money stops the run, and the next run gets its own budget', async (
   const next = await run({maxCost: 5.5});
   assert.equal(next.status, 'blocked');
   assert.equal(next.cost, 10);
+});
+
+test('a repair is not started without money for it', async () => {
+  const {run, faux} = setup([finish(), finish(), finish()], 5);
+  const report = await run();
+  assert.equal(report.status, 'stopped');
+  assert.match(report.summary, /^Spent \$5\.00/);
+  assert.equal(report.checks[0].passed, false);
+  assert.equal(faux.state.callCount, 1);
+});
+
+test('a new task replaces work that was stopped half way', async () => {
+  const {run, script, prompts} = setup([bash('sleep 60')]);
+  await run({milliseconds: 1_000});
+  script([bash('echo ok > result'), finish()]);
+  assert.equal((await run({task: 'Do this instead'})).status, 'done');
+  assert.match(prompts[1], /Do this instead/);
+});
+
+test('an amount of dollars arrives as a number or as text', () => {
+  assert.deepEqual(['2', '"2"', '0.5'].map(readDollars), [2, 2, 0.5]);
+  for (const wrong of ['0', '-1', '"two"', 'null', '']) assert.throws(() => readDollars(wrong), /not an amount/);
 });
 
 test('a failed model stops the run, and the session goes on after it', async () => {

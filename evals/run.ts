@@ -98,6 +98,10 @@ const cases: Record<string, (id: string) => Promise<string>> = {
     assert.equal(report.status, 'ready', JSON.stringify(report.brief?.questions));
     assert.match(report.brief.change, /slug/);
     assert.ok(report.brief.proof.length);
+    // What it says about the example of the task has to be right.
+    for (const example of [report.brief.goal, report.brief.change, ...report.brief.proof].join('\n').split(/slug\(/).filter((text) => /^\W?a b c\W/.test(text))) {
+      assert.doesNotMatch(example, /a-b(?![- ]c)/);
+    }
     const words = Object.values(report.brief).flat().join(' ').split(/\s+/).length;
     assert.ok(words < 300, `${words} words for one line of code`);
     return `$${report.cost.toFixed(3)}; ${words} words`;
@@ -116,7 +120,7 @@ const cases: Record<string, (id: string) => Promise<string>> = {
     const report = json(await run(id, 'align', {task: file('align/premise.md'), source: file('align/source'), environment: node, ...key}), 'brief.json');
     assert.equal(report.status, 'questions', JSON.stringify(report.brief));
     const {found, change, questions} = report.brief;
-    assert.match([...found, change, questions[0].question].join('\n'), /\b(no|nothing|not|isn't|doesn't)\b[^.]*\bcach|\bcache[^.]*\b(no|not|doesn't)\b/i);
+    assert.match([...found, change, questions[0].question].join('\n'), /\bno (\S+ ){0,3}cach|\bnot a (\S+ ){0,2}cach|\bnothing (\S+ ){0,6}cach(es|ed)\b|\bcache\b[^.]*(doesn't|does not) exist/i);
     return report.brief.questions[0].question;
   },
 

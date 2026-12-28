@@ -31,8 +31,9 @@ dagger api call -m $F/align run --task /tmp/task.md --source . --environment nod
   --api-key env://OPENCODE_API_KEY -o /tmp/brief
 ```
 
-Read `/tmp/brief/brief.md`, and change in it what you see differently. [Align](../modules/align/README.md) says how to
-answer its questions. Then use it as the task: `cp /tmp/brief/brief.md /tmp/task.md`.
+Read `/tmp/brief/brief.md`. Write your answers into it, and change what you see differently. Then use it as the task:
+`cp /tmp/brief/brief.md /tmp/task.md`. If the agent should work your answers in itself,
+[Align](../modules/align/README.md#answer-it) says how. That gives you a new brief to copy.
 
 ## 2. Make the change
 
