@@ -15,6 +15,15 @@ dagger api call -m github.com/rikurb8/factory/modules/review run \
 [pi](https://github.com/earendil-works/pi) models. With another provider, name the variable pi reads its key from in
 `--api-key-name`. If one model fails, `complete` is `false` in `review.json`; if all fail, so does the call.
 
+## Why
+
+Checks find what someone thought of testing. A review finds the rest: a hole in the security, a case nobody handled, a
+change that does more than it says.
+
+- **Two models**, because they miss different things. The most cautious answer counts.
+- **No tools**, because a diff is untrusted text. Without tools it can't make a model read or run anything.
+- **A risk next to the findings**, because a correct change can still be one that a revert doesn't undo.
+
 ## Result
 
 `review.json`:

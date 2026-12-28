@@ -14,6 +14,12 @@ dagger api call -m github.com/rikurb8/factory/modules/verify run \
 - `--patch`: optional. If it does not apply, the call fails.
 - `--environment`: an image with the tools the checks need.
 
+## Why
+
+The agent that made a change can say that the tests pass. It shares a container with its own checks, so that is a claim.
+Verify runs them where the agent has never been, on nothing but the source and the patch. That makes the result proof you
+can build on, for a change by an agent or by a person.
+
 ## Result
 
 `verify.json` holds `passed` and `checks`, each with `command`, `passed`, `exitCode` and the last 20,000 characters of

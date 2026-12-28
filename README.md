@@ -18,31 +18,12 @@ of `review` are a task for `implement`. `gate` weighs what the others found. Non
 [`climb`](docs/climb.md) is a script that runs them in rounds towards a goal: a number that should get better, or a rubric
 that `judge` goes by.
 
-## Try it
+## Documentation
 
-With Dagger 1.0 and Docker running, in a Node.js project:
+**[rikurb8.github.io/factory](https://rikurb8.github.io/factory/)**, or the same pages in [docs/](docs/index.md):
 
-```sh
-F=github.com/rikurb8/factory/modules
-echo 'Describe a small change here' > /tmp/task.md
-
-dagger api call -m $F/implement run --task /tmp/task.md --source . --environment node:26-bookworm \
-  --checks 'npm ci && npm test' --api-key env://OPENCODE_API_KEY -o /tmp/change
-
-dagger api call -m $F/verify run --source . --patch /tmp/change/change.patch --environment node:26-bookworm \
-  --checks 'npm ci && npm test' -o /tmp/proof
-
-dagger api call -m $F/review run --diff /tmp/change/change.patch --api-key env://OPENCODE_API_KEY -o /tmp/review
-```
-
-Read `/tmp/change/report.md`, `/tmp/proof/verify.md` and `/tmp/review/review.md`, and take the change with
-`git apply /tmp/change/change.patch`.
-
-## Development
-
-```sh
-npm ci --ignore-scripts --prefix modules/implement/src   # once
-node --test 'modules/*/src/*.test.ts' '*/*.test.ts'      # fast
-dagger check                                             # what CI runs
-node evals/run.ts                                        # real models, a few cents; name cases to run only those
-```
+- [Your first change](docs/first-change.md): try it on your laptop
+- [How it fits together](docs/how-it-works.md)
+- [Trust and access](docs/trust.md): what an agent can reach
+- [On pull requests](docs/pull-requests.md): reviews and verdicts on GitHub
+- [Development](docs/development.md): work on Factory itself

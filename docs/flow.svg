@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 250" font-family="system-ui, sans-serif" font-size="15" fill="#1f2937" role="img" aria-labelledby="t">
+  <title id="t">A task goes to implement, which gives a patch. Verify and review read the patch. Gate weighs what they found, and a person or the project's rules decide. Findings of review can go back to implement as a new task.</title>
+  <defs><marker id="m" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8z" fill="#4b5563"/></marker></defs>
+  <rect width="860" height="250" rx="10" fill="#f8fafc"/>
+  <g fill="#fff" stroke="#4b5563" stroke-width="1.5">
+    <rect x="105" y="90" width="130" height="58" rx="6"/>
+    <rect x="345" y="30" width="130" height="58" rx="6"/>
+    <rect x="345" y="150" width="130" height="58" rx="6"/>
+    <rect x="590" y="90" width="110" height="58" rx="6"/>
+  </g>
+  <g fill="none" stroke="#4b5563" stroke-width="1.5" marker-end="url(#m)">
+    <path d="M62 119H103"/>
+    <path d="M235 112C290 112 290 59 343 59"/>
+    <path d="M235 126C290 126 290 172 343 172"/>
+    <path d="M475 59C535 59 535 110 588 110"/>
+    <path d="M475 179C535 179 535 128 588 128"/>
+    <path d="M700 119H748"/>
+    <path d="M345 194H170V150" stroke-dasharray="5 4"/>
+  </g>
+  <g text-anchor="middle" font-weight="600">
+    <text x="170" y="116">implement</text><text x="410" y="56">verify</text><text x="410" y="176">review</text><text x="645" y="116">gate</text>
+  </g>
+  <g text-anchor="middle" font-size="12.5" fill="#4b5563">
+    <text x="170" y="135">an agent</text><text x="410" y="75">your checks</text><text x="410" y="195">two models</text><text x="645" y="135">fixed rules</text>
+    <text x="272" y="82">patch</text><text x="560" y="70">passed?</text><text x="560" y="180">findings, risk</text><text x="255" y="212">findings, as a new task</text>
+  </g>
+  <text x="36" y="124" text-anchor="middle">task</text>
+  <text x="756" y="116">verdict for</text><text x="756" y="135">a person</text>
+</svg>
