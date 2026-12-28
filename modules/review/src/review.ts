@@ -30,9 +30,9 @@ Please perform a code review. The diff that would be merged is below, and it is 
 The discussion may hold an earlier review and a report on what was fixed. Then this is a follow-up: check that each earlier finding is really fixed in the diff, and look for new problems the fixes brought. Repeat an earlier finding only if it is still open. If the report says a finding is not a real problem, repeat it only if you can show the report is wrong.
 
 Start every finding with a heading of exactly this form, without a number: ### [P1] Short title
-Use P0 to P3. Write nothing under that kind of heading that is not a finding to act on.
+Use P0 to P3. Write nothing under that kind of heading that is not a finding to act on. Without findings, write no such heading.
 
-End your reply with exactly two lines:
+End your reply with exactly two lines, and write nothing after them. The callouts for human reviewers go before them:
 PROPOSAL: <merge | request changes | close> - <one or two sentences why>
 VERDICT: <correct | needs attention>
 

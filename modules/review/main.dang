@@ -18,7 +18,7 @@ type Review {
     """
     pi model ids. They miss different things, so two are better than one.
     """
-    models: [String!]! = ["opencode-go/kimi-k3", "opencode-go/kimi-k3.1-pro"],
+    models: [String!]! = ["opencode-go/deepseek-v4.1-flash", "opencode-go/minimax-m3.1-flash"],
     """
     The key of the models' provider.
     """
