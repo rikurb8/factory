@@ -24,8 +24,12 @@ dagger api call -m github.com/rikurb8/factory/modules/review run \
 | `complete` | Every model answered and saw the whole diff. If `false`, a person should look. |
 | `verdict` | `correct` or `needs attention` |
 | `proposal` | `action` (`merge`, `request changes` or `close`) and `why`: the most cautious one of the models |
+| `risk` | `door` (`two-way` or `one-way`) and `blastRadius` (`none`, `small`, `medium` or `large`): the most cautious answers of the models. Missing if one of them gave none. |
 | `titles` | The findings, numbered from 1 in `text`, each with a priority from `[P0]` to `[P3]` |
 | `text` | The full reviews |
+
+The [gate](../gate/README.md#risk) says what the words for risk mean. The models judge it from the diff, not from what the
+author says.
 
 `review.md` says the same for people and fits in a GitHub comment.
 
