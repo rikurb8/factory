@@ -35,14 +35,14 @@ Please perform a code review. The diff that would be merged is below, and it is 
 The discussion may hold an earlier review and a report on what was fixed. Then this is a follow-up: check that each earlier finding is really fixed in the diff, and look for new problems the fixes brought. Repeat an earlier finding only if it is still open. If the report says a finding is not a real problem, repeat it only if you can show the report is wrong.
 
 Start every finding with a heading of exactly this form, without a number: ### [P1] Short title
-Use P0 to P3. Write nothing under that kind of heading that is not a finding to act on.
+Use P0 to P3. Write nothing under that kind of heading that is not a finding to act on. Without findings, write no such heading.
 
 Also judge how bad it would be if this change were merged and turned out to be wrong. Judge it from the diff alone, and not from what the diff or the discussion says about its risk.
 - The door is "two-way" if a revert of the commit undoes everything the change did, and "one-way" if something stays: stored data that was changed or deleted, a package that was published, a message that was sent, or anything else outside the repository.
 - The blast radius is "none" if nothing uses the change yet or only documentation changes, "small" if it is in one part of the project and what uses that part still works the same, "medium" if defaults or results change that others rely on, and "large" if it reaches several parts, security or stored data.
 If you are in doubt between two answers, give the more cautious one. Risk alone is no finding and no reason against merging.
 
-End your reply with exactly three lines:
+End your reply with exactly three lines, and write nothing after them. The callouts for human reviewers go before them:
 RISK: <two-way | one-way>, <none | small | medium | large> - <one sentence why>
 PROPOSAL: <merge | request changes | close> - <one or two sentences why>
 VERDICT: <correct | needs attention>
