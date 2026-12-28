@@ -13,3 +13,6 @@ source = "modules/implement"
 
 [modules.gate]
 source = "modules/gate"
+
+[modules.judge]
+source = "modules/judge"

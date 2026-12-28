@@ -15,13 +15,19 @@ later and may differ per project.
 
 ## Now
 
-`implement`, `verify`, `review` and `gate` exist. Each has worked on small cases, and `implement` fixed a review
+`implement`, `verify`, `review`, `gate` and `judge` exist. Each has worked on small cases, and `implement` fixed a review
 of this repository. Before we hook them together, use them by hand on
 real changes in a real project, and write down:
 
 - which findings of `review` were useful, wrong or missing
 - how often a patch of `implement` was merged, and what had to be changed first
 - what was awkward to pass in or read out
+
+[`climb`](climb.md) hooks three of them together on a laptop: rounds towards a number or a rubric. It stays a script until
+it has reached real goals. Write down for it too:
+
+- which goals it reached, and after how many rounds and dollars
+- where an agent fitted its change to the measure, or `judge` chose the worse version
 
 Turn what goes wrong into cases in `evals/`.
 

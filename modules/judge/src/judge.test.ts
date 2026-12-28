@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {combine, judgePrompt, maxVersion, readVote, toMarkdown, type Side, type Vote} from './judge.ts';
+
+const reply = (choice: string, body = 'Point 1: the same.') => `${body}\n\nBETTER: ${choice} - because\n`;
+/** A model's two answers, as what it said to each order. */
+const model = (name: string, aFirst: string, bFirst: string) => [readVote(name, 'a', reply(aFirst)), readVote(name, 'b', reply(bFirst))];
+
+test('a vote names the version, whatever place it was shown in', () => {
+  assert.deepEqual(readVote('m', 'a', reply('second')), {model: 'm', first: 'a', choice: 'b', why: 'because', text: 'Point 1: the same.'});
+  assert.equal(readVote('m', 'b', reply('second')).choice, 'a');
+  assert.equal(readVote('m', 'b', reply('first')).choice, 'b');
+  assert.equal(readVote('m', 'b', reply('neither')).choice, 'none');
+});
+
+test('a reply that does not end in a choice is not a vote', () => {
+  assert.throws(() => readVote('m', 'a', "I can't help with that."));
+  assert.throws(() => readVote('m', 'a', ''));
+  assert.throws(() => readVote('m', 'a', `${reply('first')}One more thing`));
+  assert.throws(() => readVote('m', 'a', reply('both')));
+});
+
+test('a version wins only if every answer is for it', () => {
+  assert.equal(combine([...model('m', 'second', 'first'), ...model('n', 'second', 'first')]).winner, 'b');
+  assert.equal(combine(model('m', 'first', 'second')).winner, 'a');
+  assert.equal(combine([...model('m', 'second', 'first'), ...model('n', 'second', 'neither')]).winner, 'none');
+  assert.equal(combine([...model('m', 'second', 'first'), ...model('n', 'first', 'second')]).winner, 'none');
+  assert.equal(combine(model('m', 'neither', 'neither')).winner, 'none');
+});
+
+test('a model that prefers a place gives no winner', () => {
+  assert.equal(combine(model('m', 'first', 'first')).winner, 'none');
+  assert.equal(combine(model('m', 'second', 'second')).winner, 'none');
+});
+
+test('a missing answer could have been against it, so there is no winner', () => {
+  const judgement = combine(model('m', 'second', 'first'), {failed: ['n with a first', 'n with b first']});
+  assert.deepEqual([judgement.winner, judgement.complete], ['none', false]);
+  assert.match(judgement.text, /did not answer: n with a first, n with b first/);
+  assert.throws(() => combine([]), /no model/);
+});
+
+test('a version that was cut can win, but the judgement is not complete', () => {
+  const judgement = combine(model('m', 'second', 'first'), {cut: true});
+  assert.deepEqual([judgement.winner, judgement.complete], ['b', false]);
+  assert.match(toMarkdown(judgement), /Incomplete/);
+});
+
+test('the prompt shows both versions in the order asked for, and cuts long ones', () => {
+  const prompt = judgePrompt({rubric: 'Shorter is better.', first: 'ONE', second: `TWO${'x'.repeat(maxVersion)}END`});
+  assert.match(prompt, /<rubric>\nShorter is better\.\n<\/rubric>/);
+  assert.ok(prompt.indexOf('<first>\nONE\n</first>') < prompt.indexOf('<second>\nTWO'));
+  assert.doesNotMatch(prompt, /END/);
+});
+
+test('the report has a line for each answer, and the full replies only in the details', () => {
+  const votes: Vote[] = [{model: 'm', first: 'a' as Side, choice: 'b', why: 'clearer | shorter', text: 'Point 1: b names the file.'}];
+  const judgement = combine(votes);
+  assert.deepEqual(judgement.votes, [{model: 'm', first: 'a', choice: 'b', why: 'clearer | shorter'}]);
+  const markdown = toMarkdown(judgement);
+  assert.match(markdown, /^## Judge: b is better$/m);
+  assert.match(markdown, /^\| m \| a \| b \| clearer \\\| shorter \|$/m);
+  assert.match(markdown, /<details>[\s\S]*Point 1: b names the file\./);
+  assert.match(toMarkdown(combine(model('m', 'neither', 'neither'))), /^## Judge: no winner$/m);
+});

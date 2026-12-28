@@ -1,0 +1,2 @@
+$ tool build
+Can't find tool.config.json in /home/me/project. Run `tool init` to make one.

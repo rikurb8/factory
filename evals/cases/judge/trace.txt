@@ -1,0 +1,5 @@
+$ tool build
+Error: ENOENT
+    at Object.openSync (node:fs:573:18)
+    at readConfig (/app/src/config.js:12:15)
+    at build (/app/src/build.js:4:18)
