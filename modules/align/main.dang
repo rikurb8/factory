@@ -1,0 +1,62 @@
+"""
+Lets an agent find out what a task means before anything is built, and gives back a brief that a person can correct. The
+agent works in the container of `implement`, with the same limits. What it does to the files is thrown away.
+"""
+type Align {
+  """
+  Writes the brief. The result holds brief.md (for people, and the task for `implement`), brief.json (for scripts) and
+  session/. Read `status` to know how it ended: the call fails only if the agent could not start.
+  """
+  run(
+    """
+    What to do, in plain text, such as an issue. With a session: your answers and corrections.
+    """
+    task: File!,
+    """
+    The project's files. What its .gitignore names is left out, and .git too, because it can hold credentials.
+    """
+    source: Directory!,
+    """
+    session/ of an earlier run. With the same task the agent goes on where it stopped; another text is an answer to its
+    brief.
+    """
+    session: Directory = null,
+    """
+    The container the agent works in, with the project's tools. Commands run as user 1000, not as root.
+    """
+    environment: Container!,
+    """
+    A pi model id.
+    """
+    model: String! = "opencode-go/deepseek-v4.1-flash",
+    """
+    The key of the model's provider.
+    """
+    apiKey: Secret!,
+    """
+    The environment variable in which pi looks for that key.
+    """
+    apiKeyName: String! = "OPENCODE_API_KEY",
+    """
+    After this time the agent is stopped. The session so far is kept.
+    """
+    minutes: Int! = 15,
+    """
+    After spending this many dollars on the model the agent is stopped, in the same way. Each run has its own budget.
+    """
+    maxCost: Float! = 1.0,
+  ): Directory! @cache(policy: FunctionCachePolicy.NEVER) {
+    implement.agent(
+      program: currentModule.source.file("src/align.ts"),
+      task: task,
+      source: source,
+      session: session,
+      environment: environment,
+      model: model,
+      apiKey: apiKey,
+      apiKeyName: apiKeyName,
+      minutes: minutes,
+      maxCost: toJSON(maxCost),
+    ).directory("out")
+  }
+}

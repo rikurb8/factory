@@ -9,6 +9,7 @@ models to resist them. It limits what they could do if they followed them.
 
 | Step | Runs | Model key | Network | Writes |
 | --- | --- | --- | --- | --- |
+| [Align](../modules/align/README.md) | An agent, and the project's code | Yes, out of reach of the agent's commands | Yes | A brief and a session |
 | [Implement](../modules/implement/README.md) | An agent, and the project's code | Yes, out of reach of the agent's commands | Yes | A patch, a report and a session |
 | [Verify](../modules/verify/README.md) | The project's code with the patch | No | Yes | What passed |
 | [Review](../modules/review/README.md) | Models without tools | Yes | For the models | Findings |
@@ -19,10 +20,12 @@ None of them gets git credentials, a GitHub token or access to the Dagger API.
 
 ## What you have to take care of
 
-- **Secrets in files.** Implement can read all files that `.gitignore` doesn't name, and send them to the model's
+- **Secrets in files.** Align and implement can read all files that `.gitignore` doesn't name, and send them to the model's
   provider. Review and judge send what you give them.
-- **The network.** Nothing limits where the agent, or code that a check runs, can connect. Watch implement when you run it
-  on text from people you don't know.
+- **The network.** Nothing limits where the agent, or code that a check runs, can connect. Watch align and
+  implement when you run them on text from people you don't know.
+- **The brief.** It can hold text from the task and the project, and implement does what it says. Read it before you pass it
+  on: that is what it is for.
 - **The agent's environment.** Its commands run as user 1000. Don't use an image in which that user can become root, for
   example with `sudo` without a password: it could then read the model key.
 - **Changes to tests.** Verify proves that the commands passed. A patch can change what they test, so read those changes.

@@ -1,46 +1,16 @@
 import assert from 'node:assert/strict';
-import {mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
-import {tmpdir} from 'node:os';
+import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {test} from 'node:test';
-import {createModels, type Provider} from '@earendil-works/pi-ai/models';
-import {fauxAssistantMessage, fauxProvider, fauxToolCall, type FauxResponseStep} from '@earendil-works/pi-ai/providers/faux';
+import {bash, call, say, setupAgent} from './faux.ts';
 import {implement, toMarkdown, type Job} from './implement.ts';
 
-const finish = (outcome = 'done', summary = 'Did it.') => fauxAssistantMessage(fauxToolCall('finish', {outcome, summary}), {stopReason: 'toolUse'});
-const bash = (command: string) => fauxAssistantMessage(fauxToolCall('bash', {command}), {stopReason: 'toolUse'});
+const finish = (outcome = 'done', summary = 'Did it.') => call('finish', {outcome, summary});
 
-/** The fake provider answers for free. This makes every answer cost the same. */
-const charge = (provider: Provider, dollars: number): Provider => ({
-  ...provider,
-  streamSimple(...args) {
-    const stream = provider.streamSimple(...args);
-    const push = stream.push.bind(stream);
-    stream.push = (event) => {
-      if (event.type === 'done') event.message.usage.cost.total = dollars;
-      push(event);
-    };
-    return stream;
-  },
-});
-
-/** A project folder and a model that gives the scripted replies. `prompts` holds the last user message of each request. */
-function setup(replies: FauxResponseStep[], price = 0) {
-  const faux = fauxProvider();
-  const prompts: string[] = [];
-  const script = (steps: FauxResponseStep[]) => faux.setResponses(steps.map((step): FauxResponseStep => (context, options, state, model) => {
-    prompts.push(JSON.stringify(context.messages.filter(({role}) => role === 'user').at(-1)?.content));
-    return typeof step === 'function' ? step(context, options, state, model) : step;
-  }));
-  script(replies);
-  const models = createModels();
-  models.setProvider(charge(faux.provider, price));
-  const {provider, id: modelId} = faux.getModel();
-  const job: Job = {
-    task: 'Write ok', checks: ['grep -q ok result'], model: {provider, modelId},
-    work: mkdtempSync(join(tmpdir(), 'work-')), session: mkdtempSync(join(tmpdir(), 'session-')), milliseconds: 20_000, maxCost: 1,
-  };
-  return {job, prompts, script, faux, run: (changes: Partial<Job> = {}) => implement({...job, ...changes}, models)};
+function setup(...args: Parameters<typeof setupAgent>) {
+  const {models, ...agent} = setupAgent(...args);
+  const job: Job = {...agent.job, checks: ['grep -q ok result']};
+  return {...agent, job, run: (changes: Partial<Job> = {}) => implement({...job, ...changes}, models)};
 }
 
 test('is done when the agent says so and the checks pass', async () => {
@@ -90,7 +60,7 @@ test('keeps only the end of a long check output', async () => {
 });
 
 test('an agent that just stops is asked to go on', async () => {
-  const {run, prompts} = setup([fauxAssistantMessage('I will now write the file.'), bash('echo ok > result'), finish()]);
+  const {run, prompts} = setup([say('I will now write the file.'), bash('echo ok > result'), finish()]);
   assert.equal((await run()).status, 'done');
   assert.match(prompts[1], /without calling `finish`/);
 });
@@ -133,7 +103,7 @@ test('out of money stops the run, and the next run gets its own budget', async (
 });
 
 test('a failed model stops the run, and the session goes on after it', async () => {
-  const {run, script, prompts} = setup([fauxAssistantMessage('', {stopReason: 'error', errorMessage: 'invalid api key'})]);
+  const {run, script, prompts} = setup([say('', {stopReason: 'error', errorMessage: 'invalid api key'})]);
   const report = await run();
   assert.equal(report.status, 'stopped');
   assert.match(report.summary, /invalid api key/);

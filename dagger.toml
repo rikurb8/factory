@@ -8,6 +8,9 @@ source = "modules/review"
 [modules.verify]
 source = "modules/verify"
 
+[modules.align]
+source = "modules/align"
+
 [modules.implement]
 source = "modules/implement"
 

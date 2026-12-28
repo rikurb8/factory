@@ -15,12 +15,13 @@ later and may differ per project.
 
 ## Now
 
-`implement`, `verify`, `review`, `gate` and `judge` exist. Each has worked on small cases, and `implement` fixed a review
+`align`, `implement`, `verify`, `review`, `gate` and `judge` exist. Each has worked on small cases, and `implement` fixed a review
 of this repository. Before we hook them together, use them by hand on
 real changes in a real project, and write down:
 
 - which findings of `review` were useful, wrong or missing
 - how often a patch of `implement` was merged, and what had to be changed first
+- which questions of `align` were worth asking, what its brief got wrong, and what you noticed only in the patch
 - what was awkward to pass in or read out
 
 [`climb`](climb.md) hooks three of them together on a laptop: rounds towards a number or a rubric. It stays a script until
@@ -34,7 +35,8 @@ Turn what goes wrong into cases in `evals/`.
 ## Later
 
 - **Fix:** no module of its own. It is `implement` with a review as the task and the earlier session.
-- **Plan:** a module that turns a vague issue into a clear task, if `implement` is `blocked` often.
+- **The brief for `review`:** it doesn't know what the change is for, so it can't say that good code does the wrong thing.
+- **Answers in an issue** instead of files, as part of hooking up.
 - **Proof on pull requests:** a workflow that runs `verify` with `tests` on a PR, so that `gate.yml` can pass its result on.
   It has to be as hard to forge as a review is now.
 - **Hooking up:** `gate.yml` posts a verdict on a PR when a person starts it. Open: what starts a run, how many rounds of
@@ -59,6 +61,12 @@ What a revert doesn't undo, such as a data migration or a published package, alw
 
 - **pi-durable only in `implement`.** An agent's run is long and worth continuing. `review` is one question to each model
   and `verify` has no model, so starting again is simpler.
+- **`align` is there for what `implement` doesn't notice.** An agent that is `blocked` says so. One that misunderstood the
+  task delivers a good patch for something else, and that shows only in review. The habits come from
+  [pstack](https://github.com/cursor/plugins/tree/main/pstack): say the goal in your own words, look up or try out what
+  the code can answer, and ask a person only what is theirs to decide.
+- **`align` runs in `implement`'s container**, through its function `agent`, so the code that keeps the key from an agent
+  exists once. `implement` starts without the session of `align`: a brief has to make sense without it, to you too.
 - **`verify` runs the checks again** though `implement` ran them. The agent shares a container with its own checks, so its
   report is a claim. `verify` is the proof.
 - **A test counts if it fails without the change.** `needsTest` asked for a changed test file, and any would do. Two runs of

@@ -56,13 +56,69 @@ type Implement {
     maxCost: Float! = 2.0,
   ): Directory! @cache(policy: FunctionCachePolicy.NEVER) {
     let before = directory.withDirectory(".", source, exclude: [".git"], gitignore: true)
-    let start = if (patch == null) { before } else { before.withPatchFile(patch) }
-    let earlier = if (session == null) { directory } else { session }
-    let config = toJSON({{model: model, checks: checks, minutes: minutes, maxCost: maxCost, keyName: apiKeyName}})
+    let done = agent(
+      task: task,
+      source: source,
+      patch: patch,
+      session: session,
+      environment: environment,
+      options: toJSON({{checks: checks}}),
+      model: model,
+      apiKey: apiKey,
+      apiKeyName: apiKeyName,
+      minutes: minutes,
+      maxCost: toJSON(maxCost),
+    )
+    done.directory("out").withFile("change.patch", diff(before, done.directory("work")))
+  }
 
-    let done = environment
+  """
+  For modules that give an agent another job, such as `align`. It works in the same container as the agent of `run`, with
+  the same limits and the same protection of the key. The result holds out/, with session/ and what the program returned,
+  and work/, the files as the agent left them.
+  """
+  agent(
+    """
+    A TypeScript file whose default export is a `Program` of src/agent.ts, which it imports from
+    ../../implement/src/agent.ts. Without it the agent does what it does in `run`.
+    """
+    program: File = null,
+    """
+    JSON for the program.
+    """
+    options: String! = "{}",
+    task: File!,
+    source: Directory!,
+    patch: File = null,
+    session: Directory = null,
+    environment: Container!,
+    model: String!,
+    apiKey: Secret!,
+    apiKeyName: String!,
+    minutes: Int!,
+    """
+    Dollars, as `toJSON` writes them: with Dagger 1.0 a `Float` can't be passed to a function of another module.
+    """
+    maxCost: String!,
+  ): Directory! @cache(policy: FunctionCachePolicy.NEVER) {
+    let clean = directory.withDirectory(".", source, exclude: [".git"], gitignore: true)
+    let start = if (patch == null) { clean } else { clean.withPatchFile(patch) }
+    let earlier = if (session == null) { directory } else { session }
+    let own = "/factory/modules/implement/src"
+    let other = "/factory/modules/program/src/program.ts"
+    let config = toJSON({{
+      program: if (program == null) { own + "/implement.ts" } else { other },
+      options: fromJSON(options),
+      model: model,
+      minutes: minutes,
+      maxCost: maxCost,
+      keyName: apiKeyName,
+    }})
+    let base = environment
       .withUser("0")
       .withDirectory("/factory", runtime)
+
+    let done = (if (program == null) { base } else { base.withFile(other, program) })
       .withNewFile("/factory/config.json", config)
       .withFile("/factory/task", task)
       .withDirectory("/factory/home", directory, owner: "1000:1000")
@@ -73,12 +129,14 @@ type Implement {
       .withEnvVariable("RUN", Random.string)
       .withMountedSecret("/factory/key", apiKey, mode: 256) # 0400: main.ts reads it as root, and nobody can after that
       .withExec(
-        ["/factory/lib/ld.so", "--library-path", "/factory/lib", "/factory/node", "/factory/app/main.ts", "/factory/config.json"],
+        ["/factory/lib/ld.so", "--library-path", "/factory/lib", "/factory/node", own + "/main.ts", "/factory/config.json"],
         useEntrypoint: false,
         disableDaggerInDagger: true,
       )
 
-    done.directory("/out").withFile("change.patch", diff(before, done.directory("/work")))
+    directory
+      .withDirectory("out", done.directory("/out"))
+      .withDirectory("work", done.directory("/work"))
   }
 
   # What git would commit, so files the project ignores (node_modules, build output) stay out of the patch.
@@ -107,7 +165,7 @@ type Implement {
       .withDirectory("/app", currentModule.source.directory("src"), include: ["package.json", "package-lock.json"])
       .withWorkdir("/app")
       .withExec(["npm", "ci", "--ignore-scripts", "--omit=dev"])
-      .withDirectory("/app", currentModule.source.directory("src"), include: ["*.ts"], exclude: ["*.test.ts"])
+      .withDirectory("/app", currentModule.source.directory("src"), include: ["*.ts"], exclude: ["*.test.ts", "faux.ts"])
       .directory("/app")
     let lib = node
       .withExec(["sh", "-ec", """
@@ -120,6 +178,6 @@ type Implement {
     directory
       .withFile("node", node.file("/usr/local/bin/node"))
       .withDirectory("lib", lib)
-      .withDirectory("app", app)
+      .withDirectory("modules/implement/src", app)
   }
 }

@@ -37,7 +37,7 @@ conversation is kept because an agent's run is long and worth continuing.
 | `status` | What happened | What to do |
 | --- | --- | --- |
 | `done` | The agent says so, and all checks passed | Verify and review the patch |
-| `blocked` | The task is unclear; `summary` holds the question | Answer it in a new task with the session |
+| `blocked` | The task is unclear; `summary` holds the question | Answer it in a new task with the session. [`align`](../align/README.md) asks before anything is built. |
 | `checks failed` | They still failed after three repairs | Look at the patch |
 | `stopped` | Out of time or money, or the model failed; `summary` says which | Run it again with the session |
 
@@ -69,6 +69,12 @@ A session belongs to the versions in `package-lock.json`: pi-durable is experime
 
 Files that `.gitignore` names, such as `node_modules` and usually `.env`, are left out of the source. The agent can read
 everything else and send it to the model's provider, so keep secrets out of it. The session holds what the agent read: treat it like the source.
+
+## Give the agent another job
+
+The function `agent` is for modules: it runs a program of yours in this container, with the same limits and the same
+protection of the key. [`align`](../align/README.md) is one. Its interface is `Program` in `src/agent.ts`, and it can
+change with any commit.
 
 ## Limits
 

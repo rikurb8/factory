@@ -15,3 +15,7 @@ source = "../../../modules/implement"
 [[dependencies]]
 name = "gate"
 source = "../../../modules/gate"
+
+[[dependencies]]
+name = "align"
+source = "../../../modules/align"

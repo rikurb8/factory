@@ -129,6 +129,33 @@ type FactoryDev {
   }
 
   """
+  Starts the align module for real, which runs its own program in the container of implement. The key is wrong here too.
+  """
+  alignModule: Void @check {
+    let result = align.run(
+      task: directory.withNewFile("task", "Do nothing").file("task"),
+      source: directory.withNewFile("a.txt", "a\n"),
+      environment: container.from("alpine:3.22"),
+      apiKey: setSecret("not-a-key", "not-a-key"),
+      minutes: 1,
+    )
+    container.from("node:26-bookworm-slim")
+      .withDirectory("/result", result)
+      .withNewFile("/check.mjs", """
+        import assert from 'node:assert/strict';
+        import {existsSync, readFileSync} from 'node:fs';
+        const report = JSON.parse(readFileSync('/result/brief.json', 'utf8'));
+        assert.equal(report.status, 'stopped', JSON.stringify(report));
+        assert.match(readFileSync('/result/brief.md', 'utf8'), /^# No brief/);
+        assert.ok(existsSync('/result/session/session.sqlite'));
+        console.log(report.summary);
+        """)
+      .withExec(["node", "/check.mjs"])
+      .sync
+    null
+  }
+
+  """
   Runs the gate module for real: with a review and a proof, and without each.
   """
   gateModule: Void @check {

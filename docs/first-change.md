@@ -14,14 +14,29 @@ changes until the last step.
 The agent can read every file that `.gitignore` doesn't name, and send it to the model's provider. Keep secrets out of
 those files.
 
-## 1. Make the change
+## 1. Say what you want
 
 In the folder of your project:
 
 ```sh
 F=github.com/rikurb8/factory/modules
 echo 'Describe a small change here' > /tmp/task.md
+```
 
+Is the task small and clear? Go on with step 2. If it could mean more than one thing, let an agent write down what it
+understood before it builds anything:
+
+```sh
+dagger api call -m $F/align run --task /tmp/task.md --source . --environment node:26-bookworm \
+  --api-key env://OPENCODE_API_KEY -o /tmp/brief
+```
+
+Read `/tmp/brief/brief.md`, and change in it what you see differently. [Align](../modules/align/README.md) says how to
+answer its questions. Then use it as the task: `cp /tmp/brief/brief.md /tmp/task.md`.
+
+## 2. Make the change
+
+```sh
 dagger api call -m $F/implement run --task /tmp/task.md --source . --environment node:26-bookworm \
   --checks 'npm ci && npm test' --api-key env://OPENCODE_API_KEY -o /tmp/change
 ```
@@ -31,7 +46,7 @@ Read `/tmp/change/report.md`. If the status is `done`, go on. If it is `blocked`
 
 By default a run stops after 30 minutes or about $2.
 
-## 2. Check that it works
+## 3. Check that it works
 
 ```sh
 dagger api call -m $F/verify run --source . --patch /tmp/change/change.patch --environment node:26-bookworm \
@@ -41,7 +56,7 @@ dagger api call -m $F/verify run --source . --patch /tmp/change/change.patch --e
 This runs the same checks again on a clean copy, where the agent has never been. `--tests` says which files are
 tests, so that it can also tell you if one of them fails without the change. Read `/tmp/proof/verify.md`.
 
-## 3. Get a review
+## 4. Get a review
 
 ```sh
 dagger api call -m $F/review run --diff /tmp/change/change.patch --api-key env://OPENCODE_API_KEY -o /tmp/review
@@ -60,7 +75,7 @@ dagger api call -m $F/implement run --task /tmp/review/review.md --source . --pa
 
 The new patch includes the old one, so verify and review `/tmp/change2/change.patch` next.
 
-## 4. Decide
+## 5. Decide
 
 Read the patch. If you want it:
 

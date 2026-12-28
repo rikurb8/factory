@@ -2,15 +2,17 @@
 
 ## The path of a change
 
-![A task goes to implement, which gives a patch. Verify and review read the patch. Gate weighs what they found and gives a verdict for a person. Findings of review can go back to implement as a new task.](flow.svg)
+![Align can turn a task into a brief, and a person corrects it. The task or the brief goes to implement, which gives a patch. Verify and review read the patch. Gate weighs what they found and gives a verdict for a person. Findings of review can go back to implement as a new task.](flow.svg)
 
-1. **[Implement](../modules/implement/README.md)** gives a task to an agent. Out comes `change.patch`.
-2. **[Verify](../modules/verify/README.md)** runs your checks on the patch, and **[review](../modules/review/README.md)**
+1. **[Align](../modules/align/README.md)**, if the task leaves room for doubt, writes down what it means. You correct the
+   brief, and it becomes the task.
+2. **[Implement](../modules/implement/README.md)** gives a task to an agent. Out comes `change.patch`.
+3. **[Verify](../modules/verify/README.md)** runs your checks on the patch, and **[review](../modules/review/README.md)**
    lets models read it. Neither needs the other, so they can run at the same time.
-3. Findings go back to implement as a new task, with the session of the first run.
-4. **[Gate](../modules/gate/README.md)** gets the facts about the change, the review, the proof and your rules, and
+4. Findings go back to implement as a new task, with the session of the first run.
+5. **[Gate](../modules/gate/README.md)** gets the facts about the change, the review, the proof and your rules, and
    gives a verdict.
-5. A person approves and merges.
+6. A person approves and merges.
 
 You can use one module without the rest. Review works on a diff that a person wrote, and verify works without a patch.
 
@@ -24,6 +26,7 @@ why verify runs them again in a place the agent can't reach.
 
 | Result | What it's worth |
 | --- | --- |
+| `brief.json` of align | What an agent understood. You decide if it is what you meant. |
 | `report.json` of implement | The agent's claim |
 | `verify.json` | Proof that the commands passed. With `--tests`, also that a test fails without the change. Not that the tests are good. |
 | `review.json` | Advice from models, which can be wrong |
