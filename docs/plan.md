@@ -27,8 +27,6 @@ Turn what goes wrong into cases in `evals/`.
 
 ## Later
 
-- **Risk in `review`:** each model gives the door and the blast radius, and the most cautious answer counts. `gate` already
-  asks for it, so nothing counts as `couldMergeAlone` before this. The prompt changes, so run the evals.
 - **Fix:** no module of its own. It is `implement` with a review as the task and the earlier session.
 - **Plan:** a module that turns a vague issue into a clear task, if `implement` is `blocked` often.
 - **Hooking up:** `gate.yml` posts a verdict on a PR when a person starts it. Open: what starts a run, how many rounds of

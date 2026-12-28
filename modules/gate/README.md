@@ -52,8 +52,7 @@ The review says in `risk` how bad a wrong merge would be. Low risk clears nothin
 | `medium` | Defaults or results change that others rely on |
 | `large` | Several parts, security or stored data. Always needs a person. |
 
-A person is also needed if the review doesn't say the risk, or finds more risk than the author does. The `review` module
-**doesn't say it yet**, so until then nothing can merge alone.
+A person is also needed if the review doesn't say the risk, or finds more risk than the author does.
 
 ## Result
 
