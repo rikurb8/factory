@@ -26,6 +26,7 @@ None of them gets git credentials, a GitHub token or access to the Dagger API.
 - **The agent's environment.** Its commands run as user 1000. Don't use an image in which that user can become root, for
   example with `sudo` without a password: it could then read the model key.
 - **Changes to tests.** Verify proves that the commands passed. A patch can change what they test, so read those changes.
+  `--tests` shows if a test needs the change, not if it is a good one.
 - **The facts for the gate.** It believes what it gets. Take facts from GitHub and rules from the default branch, never
   from the change. [The gate workflow](pull-requests.md) does.
 - **Your account.** GitHub can't tell you from an agent that uses your account. Don't give agents a token that can

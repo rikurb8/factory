@@ -66,6 +66,7 @@ After a new commit, run both again: a review and an approval count only for the 
 | --- | --- |
 | `no review` | No review of this diff counts. It ran on `pull_request` and not by hand, is older than 7 days, or is of an earlier commit. |
 | `missing: <check>` | The check didn't run, was skipped, or has another name on the PR |
+| `no proof that a test fails without the change` | The change is in a `needsTest` place, and the workflow doesn't run verify yet |
 | `needs a person` although you approved | Your approval is for an earlier commit, or you have no write access |
 | `needs a person` on your own PR | GitHub doesn't let you approve it, so someone else has to. The verdict is advice: you can still merge. |
 | `failed: No changes requested by a person` | Someone with write access asked for changes. They have to approve, or the request has to be dismissed. |

@@ -60,6 +60,47 @@ type FactoryDev {
   }
 
   """
+  Runs the verify module with `tests`: one test needs the change, and one passes without it.
+  """
+  verifyWithoutChange: Void @check {
+    # old -> new, together with a test that looks for it and one that doesn't.
+    let patch = """
+      --- a/a.txt
+      +++ b/a.txt
+      @@ -1 +1 @@
+      -old
+      +new
+      --- /dev/null
+      +++ b/deep/covers.test.sh
+      @@ -0,0 +1 @@
+      +grep new a.txt
+      --- /dev/null
+      +++ b/other.test.sh
+      @@ -0,0 +1 @@
+      +echo fine
+      """
+    let result = verify.run(
+      source: directory.withNewFile("a.txt", "old\n"),
+      patch: directory.withNewFile("p", patch + "\n").file("p"),
+      environment: container.from("node:26-bookworm-slim"),
+      checks: "sh deep/covers.test.sh\nsh other.test.sh\n",
+      tests: "**/*.test.sh\n",
+    )
+    container.from("node:26-bookworm-slim")
+      .withFile("/verify.json", result.file("verify.json"))
+      .withNewFile("/check.mjs", """
+        import assert from 'node:assert/strict';
+        import {readFileSync} from 'node:fs';
+        const {passed, failsWithoutChange, checks} = JSON.parse(readFileSync('/verify.json', 'utf8'));
+        assert.deepEqual([passed, failsWithoutChange], [true, true]);
+        assert.deepEqual(checks.map(({exitCode, withoutChange}) => [exitCode, withoutChange.exitCode, withoutChange.output]), [[0, 1, ''], [0, 0, 'fine\\n']]);
+        """)
+      .withExec(["node", "/check.mjs"])
+      .sync
+    null
+  }
+
+  """
   Starts the implement module for real, in an environment without Node.js or glibc. The key is wrong, so no model answers
   and it must say that it stopped.
   """
@@ -88,31 +129,35 @@ type FactoryDev {
   }
 
   """
-  Runs the gate module for real, with and without a review.
+  Runs the gate module for real: with a review and a proof, and without each.
   """
   gateModule: Void @check {
     let commit = "0123456789012345678901234567890123456789"
     let facts = directory.withNewFile("f", toJSON({{
       commit: commit,
-      files: [{{path: "docs/a.md"}}],
+      files: [{{path: "src/a.ts"}}, {{path: "src/a.test.ts"}}],
       lines: 3,
       checks: [{{name: "CI", passed: true}}],
       reviewedCommit: commit,
+      provenCommit: commit,
     }})).file("f")
-    let rules = directory.withNewFile("r", toJSON({{requiredChecks: ["CI"], lowRisk: ["docs/"], autoMerge: true}})).file("r")
+    let rules = directory.withNewFile("r", toJSON({{requiredChecks: ["CI"], lowRisk: ["src/"], needsTest: ["src/"], autoMerge: true}})).file("r")
     let review = directory.withNewFile("v", toJSON({{
       complete: true, verdict: "correct", proposal: {{action: "merge", why: "fine"}}, titles: [] :: [String!]!,
       risk: {{door: "two-way", blastRadius: "small"}},
     }})).file("v")
+    let proof = directory.withNewFile("p", toJSON({{passed: true, failsWithoutChange: true}})).file("p")
     container.from("node:26-bookworm-slim")
-      .withFile("/with.json", gate.run(facts: facts, rules: rules, review: review).file("gate.json"))
-      .withFile("/without.json", gate.run(facts: facts, rules: rules).file("gate.json"))
+      .withFile("/both.json", gate.run(facts: facts, rules: rules, review: review, proof: proof).file("gate.json"))
+      .withFile("/no-review.json", gate.run(facts: facts, rules: rules, proof: proof).file("gate.json"))
+      .withFile("/no-proof.json", gate.run(facts: facts, rules: rules, review: review).file("gate.json"))
       .withNewFile("/check.mjs", """
         import assert from 'node:assert/strict';
         import {readFileSync} from 'node:fs';
-        const verdict = (name) => JSON.parse(readFileSync(name, 'utf8')).verdict;
-        assert.equal(verdict('/with.json'), 'merge');
-        assert.equal(verdict('/without.json'), 'needs a person');
+        const read = (name) => JSON.parse(readFileSync(name, 'utf8'));
+        assert.equal(read('/both.json').verdict, 'merge');
+        assert.deepEqual(read('/no-review.json').reasons, ['no review']);
+        assert.deepEqual(read('/no-proof.json').reasons, ['no proof that a test fails without the change']);
         """)
       .withExec(["node", "/check.mjs"])
       .sync

@@ -1,5 +1,6 @@
-// Decides if a change may be merged: `node gate.ts <in> <out>` reads <in>/{facts,rules}.json and, if there is one,
-// <in>/review.json, and writes <out>/gate.json and <out>/gate.md. It uses no model and merges nothing itself.
+// Decides if a change may be merged: `node gate.ts <in> <out>` reads <in>/{facts,rules}.json and, if they are
+// there, <in>/review.json and <in>/proof.json, and writes <out>/gate.json and <out>/gate.md. It uses no model and merges
+// nothing itself.
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 
@@ -19,6 +20,8 @@ export type Facts = {
   checks: {name: string; passed: boolean | null; url?: string}[];
   /** The commit that the review saw. */
   reviewedCommit?: string | null;
+  /** The commit that the verify module ran on, with its tests alone and as a whole. */
+  provenCommit?: string | null;
   /** The commit that a person approved. */
   approvedCommit?: string | null;
   /** What the author says. The only fact that comes from the change, so it can add a reason for a person but never clear one. */
@@ -33,7 +36,7 @@ export type Rules = {
   lowRisk: string[];
   /** Places inside those where a revert doesn't undo the change, such as database migrations. */
   oneWay: string[];
-  /** Places where a change must come with a test. */
+  /** Places where a change must come with a test that fails without it. */
   needsTest: string[];
   maxLines: number;
   maxFiles: number;
@@ -45,6 +48,9 @@ export type Rules = {
 
 /** The parts of review.json from the review module that count here. */
 export type Review = {complete: boolean; verdict: string; proposal: {action: string; why: string}; titles: string[]; risk?: Risk};
+
+/** The parts of verify.json from the verify module that count here. */
+export type Proof = {passed: boolean; failsWithoutChange?: boolean};
 
 /**
  * - `merge`: go ahead.
@@ -91,7 +97,7 @@ const isCommit = (value: unknown) => typeof value === 'string' && /^[0-9a-f]{40}
 export function readFacts(input: any): Facts {
   // A short id can be forged, so it can't say which commit was approved.
   if (!isCommit(input.commit)) throw new Error('commit must be a full commit id');
-  for (const name of ['reviewedCommit', 'approvedCommit']) if (input[name] != null && !isCommit(input[name])) throw new Error(`${name} must be a full commit id`);
+  for (const name of ['reviewedCommit', 'provenCommit', 'approvedCommit']) if (input[name] != null && !isCommit(input[name])) throw new Error(`${name} must be a full commit id`);
   expect(input.lines, 'number', 'lines');
   if (!Array.isArray(input.files) || !input.files.length) throw new Error('files must list what changed');
   for (const {path, previousPath, removed} of input.files) {
@@ -124,7 +130,17 @@ function weigh({door, blastRadius}: Risk, max: string, who: string) {
   return reasons;
 }
 
-export function judge(facts: Facts, rules: Rules, review?: Review): Decision {
+/** Why the tests of a change don't count, if so. Only a run without the change can tell a test of it from any other test. */
+function doubtTests({commit, files, provenCommit}: Facts, proof?: Proof) {
+  if (!files.some(({path, removed}) => !removed && isTest(path))) return 'changes code without changing a test';
+  if (!proof) return 'no proof that a test fails without the change';
+  if (provenCommit !== commit) return 'the proof is not about this commit';
+  if (proof.passed !== true) return 'the proof has a failed check';
+  if (typeof proof.failsWithoutChange !== 'boolean') return 'the proof does not say if a test fails without the change';
+  return proof.failsWithoutChange ? undefined : 'no test fails without the change';
+}
+
+export function judge(facts: Facts, rules: Rules, review?: Review, proof?: Proof): Decision {
   const blockers = [
     ...facts.checks.filter(({passed}) => passed === false).map(({name}) => `failed: ${code(name)}`),
     ...facts.checks.filter(({passed}) => passed === null).map(({name}) => `still running: ${code(name)}`),
@@ -141,9 +157,8 @@ export function judge(facts: Facts, rules: Rules, review?: Review): Decision {
   if (facts.files.length > rules.maxFiles) reasons.push(`${facts.files.length} changed files, more than ${rules.maxFiles}`);
   const lostTests = facts.files.filter(({path, previousPath, removed}) => (removed && isTest(path)) || (previousPath && isTest(previousPath) && !isTest(path)));
   if (lostTests.length) reasons.push(`removes tests: ${names(lostTests.map(({path, previousPath}) => previousPath ?? path))}`);
-  if (paths.some((path) => within(path, rules.needsTest) && !isTest(path)) && !facts.files.some(({path, removed}) => !removed && isTest(path))) {
-    reasons.push('changes code without changing a test');
-  }
+  const doubt = paths.some((path) => within(path, rules.needsTest) && !isTest(path)) && doubtTests(facts, proof);
+  if (doubt) reasons.push(doubt);
   if (!review) reasons.push('no review');
   else {
     if (facts.reviewedCommit !== facts.commit) reasons.push('the review is not about this commit');
@@ -185,8 +200,9 @@ if (import.meta.main) {
   const [input, output] = process.argv.slice(2);
   const read = (name: string) => JSON.parse(readFileSync(join(input, name), 'utf8'));
   const facts = readFacts(read('facts.json'));
-  const review: Review | undefined = existsSync(join(input, 'review.json')) ? read('review.json') : undefined;
-  const decision = judge(facts, readRules(read('rules.json')), review);
+  const readIfThere = (name: string) => (existsSync(join(input, name)) ? read(name) : undefined);
+  const review: Review | undefined = readIfThere('review.json');
+  const decision = judge(facts, readRules(read('rules.json')), review, readIfThere('proof.json'));
   mkdirSync(output, {recursive: true});
   writeFileSync(join(output, 'gate.json'), JSON.stringify(decision, null, 2) + '\n');
   writeFileSync(join(output, 'gate.md'), toMarkdown(decision, facts, review));

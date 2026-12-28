@@ -35,6 +35,8 @@ Turn what goes wrong into cases in `evals/`.
 
 - **Fix:** no module of its own. It is `implement` with a review as the task and the earlier session.
 - **Plan:** a module that turns a vague issue into a clear task, if `implement` is `blocked` often.
+- **Proof on pull requests:** a workflow that runs `verify` with `tests` on a PR, so that `gate.yml` can pass its result on.
+  It has to be as hard to forge as a review is now.
 - **Hooking up:** `gate.yml` posts a verdict on a PR when a person starts it. Open: what starts a run, how many rounds of
   fixing, where sessions are kept. Pushes with the default `GITHUB_TOKEN` don't start other workflows, so this needs a
   GitHub App or explicit starts.
@@ -59,5 +61,8 @@ What a revert doesn't undo, such as a data migration or a published package, alw
   and `verify` has no model, so starting again is simpler.
 - **`verify` runs the checks again** though `implement` ran them. The agent shares a container with its own checks, so its
   report is a claim. `verify` is the proof.
+- **A test counts if it fails without the change.** `needsTest` asked for a changed test file, and any would do. Two runs of
+  `verify` are enough, without one on the source alone: if a check fails with only the tests of a patch and passes with all
+  of it, the rest of the patch made the difference, also if the check failed before.
 - **`checks` is text with one command per line, not a list.** The Dagger CLI splits lists at commas, so a command with a
   comma became two, and the first could pass.
