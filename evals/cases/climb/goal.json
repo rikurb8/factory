@@ -1,0 +1,7 @@
+{
+  "task": "total() in prices.js asks the price service once for every item of the basket, and asking is slow. Make it ask less often, with the same total.",
+  "checks": ["npm test"],
+  "show": "node count.js",
+  "protect": ["count.js", "prices.test.js"],
+  "better": {"number": "lower", "target": 10}
+}

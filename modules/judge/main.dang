@@ -1,0 +1,56 @@
+"""
+Asks models which of two versions is better by a rubric. They have no tools, so text in a version can't make them read or
+run anything.
+"""
+type Judge {
+  """
+  Compares two versions. The result holds judge.json (for scripts) and judge.md (for people). Each model is asked twice,
+  with the versions in both orders, and one wins only if every answer is for it. Every call asks the models again.
+  Fails if no model gave a usable answer.
+  """
+  run(
+    """
+    What makes a version better, in plain text. A list of points works best.
+    """
+    rubric: File!,
+    """
+    One version, as text: what a command printed, a document or a diff. If one of the two is what you have now, give it
+    here.
+    """
+    a: File!,
+    """
+    The other version.
+    """
+    b: File!,
+    """
+    pi model ids. They prefer different things, so two are better than one.
+    """
+    models: [String!]! = ["opencode-go/deepseek-v4.1-flash", "opencode-go/minimax-m3.1-flash"],
+    """
+    The key of the models' provider.
+    """
+    apiKey: Secret!,
+    """
+    The environment variable in which pi looks for that key.
+    """
+    apiKeyName: String! = "OPENCODE_API_KEY",
+  ): Directory! @cache(policy: FunctionCachePolicy.NEVER) {
+    pi
+      .withFile("/judge/judge.ts", currentModule.source.file("src/judge.ts"))
+      .withFile("/in/rubric", rubric)
+      .withFile("/in/a", a)
+      .withFile("/in/b", b)
+      # An identical exec would be answered from the cache, also with `NEVER` above.
+      .withEnvVariable("RUN", Random.string)
+      .withSecretVariable(apiKeyName, apiKey)
+      .withExec(["node", "/judge/judge.ts", "/in", "/out"] + models)
+      .directory("/out")
+  }
+
+  let pi: Container! {
+    container.from("node:26-bookworm-slim")
+      .withExec(["npm", "install", "--global", "--ignore-scripts", "@earendil-works/pi-coding-agent@1.11.0"])
+      # Empty, so pi finds no project files.
+      .withWorkdir("/empty")
+  }
+}
