@@ -7,11 +7,31 @@ type FactoryDev {
       .withDirectory("/factory/modules", ws.directory("modules", include: ["*/src/*.ts", "*/src/package*.json"]))
       .withDirectory("/factory/github", ws.directory("github"))
       .withDirectory("/factory/climb", ws.directory("climb"))
+      .withDirectory("/factory/site", ws.directory("site", include: ["*.ts"]))
       .withFile("/factory/.github/gate-rules.json", ws.file(".github/gate-rules.json"))
       .withWorkdir("/factory")
       .withExec(["npm", "ci", "--ignore-scripts", "--prefix", "modules/implement/src"])
-      .withExec(["node", "--test", "modules/*/src/*.test.ts", "github/*.test.ts", "climb/*.test.ts"])
+      .withExec(["node", "--test", "modules/*/src/*.test.ts", "github/*.test.ts", "climb/*.test.ts", "site/*.test.ts"])
       .sync
+    null
+  }
+
+  """
+  The documentation as a website: docs/ and the README of each module. A link to a file that doesn't exist fails it.
+  """
+  docs(ws: Workspace!): Directory! {
+    container.from("node:26-bookworm-slim")
+      .withDirectory("/factory/site", ws.directory("site", include: ["package.json", "package-lock.json"]))
+      .withWorkdir("/factory/site")
+      .withExec(["npm", "ci", "--ignore-scripts"])
+      # Everything, because the pages link to files all over the repository.
+      .withDirectory("/factory", ws.directory("/", exclude: [".git", "**/node_modules", "site/.vitepress/cache", "site/.vitepress/dist"]))
+      .withExec(["npm", "run", "build"])
+      .directory(".vitepress/dist")
+  }
+
+  docsBuild(ws: Workspace!): Void @check {
+    docs(ws).sync
     null
   }
 

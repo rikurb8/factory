@@ -8,6 +8,17 @@ dagger api call -m github.com/rikurb8/factory/modules/gate run \
   --facts facts.json --rules rules.json --review /tmp/review/review.json -o /tmp/gate
 ```
 
+## Why
+
+Someone has to put the checks, the review and the project's own caution together. A model shouldn't, because text in the
+change could talk it into a merge. So the gate is plain rules: the same facts always give the same verdict, and it lists
+every reason.
+
+It also keeps a record. `couldMergeAlone` says what would have been merged without a person, so you can compare that with
+what people decided before you let anything merge alone.
+
+## What it needs
+
 `facts.json` comes from the platform, never from the change:
 
 ```json

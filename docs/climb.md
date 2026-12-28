@@ -12,6 +12,12 @@ It is a script and not a module: it calls [`implement`](../modules/implement/REA
 node climb/run.ts ../shop/goal.json --source ../shop --environment node:26-bookworm --out /tmp/climb
 ```
 
+## Why
+
+One attempt of an agent is often not its best, and an agent that says "faster now" may not have measured it. Climb
+measures every attempt in a place the agent can't change, keeps only what is better, and tells the next agent what was
+tried. A round that made things worse leaves nothing behind.
+
 ## A goal
 
 A number:

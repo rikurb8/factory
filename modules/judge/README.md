@@ -1,7 +1,7 @@
 # Judge
 
 Models say which of two versions is better by a rubric. The result is `judge.json` for scripts and `judge.md` for people.
-It compares and gives no score, because models agree with themselves more often on "which one" than on "how good".
+It compares and gives no score.
 
 With Dagger 1.0 and Docker running:
 
@@ -14,6 +14,15 @@ dagger api call -m github.com/rikurb8/factory/modules/judge run \
 - `--a` and `--b`: the two versions, as text: what a command printed, a document or a diff.
 - `--models`: other [pi](https://github.com/earendil-works/pi) models. With another provider, name the variable pi reads
   its key from in `--api-key-name`.
+
+## Why
+
+Some things have no number: a clearer error message, a better text. To improve them step by step, something has to say if
+a new version is really better.
+
+- **A comparison and no score**, because models agree with themselves more often on "which one" than on "how good".
+- **Both orders**, because a model can prefer whatever it reads first.
+- **Every answer has to agree**, because a wrong "better" costs more than a missed one: the next step builds on it.
 
 Each model is asked twice, once with `a` first and once with `b` first. A version wins only if every answer is for it.
 So a model that prefers whatever it reads first gives no winner, and so does one model that disagrees.

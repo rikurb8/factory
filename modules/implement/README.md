@@ -16,6 +16,17 @@ dagger api call -m github.com/rikurb8/factory/modules/implement run \
 - `--model` and `--api-key-name`: another [pi](https://github.com/earendil-works/pi) model, and the variable pi reads its
   provider's key from.
 
+## Why
+
+An agent needs a place to work, a way to know if it's done, and a limit. This module gives it all three:
+
+- **A container with the project's tools**, so it can run what a developer would, and nothing on your machine changes.
+- **Your checks**, so it repairs what it broke before you see the change.
+- **Limits on time and money**, so a run that goes wrong ends.
+
+You get a patch and not a commit or a PR, because the decision to take the change belongs to someone else. The
+conversation is kept because an agent's run is long and worth continuing.
+
 ## Result
 
 - `change.patch`: every change, except to files that `.gitignore` names. `git apply` takes it.
