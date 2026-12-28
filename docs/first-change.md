@@ -35,10 +35,11 @@ By default a run stops after 30 minutes or about $2.
 
 ```sh
 dagger api call -m $F/verify run --source . --patch /tmp/change/change.patch --environment node:26-bookworm \
-  --checks 'npm ci && npm test' -o /tmp/proof
+  --checks 'npm ci && npm test' --tests '**/*.test.*' -o /tmp/proof
 ```
 
-This runs the same checks again on a clean copy, where the agent has never been. Read `/tmp/proof/verify.md`.
+This runs the same checks again on a clean copy, where the agent has never been. `--tests` says which files are
+tests, so that it can also tell you if one of them fails without the change. Read `/tmp/proof/verify.md`.
 
 ## 3. Get a review
 

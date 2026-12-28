@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {judge, readFacts, readRules, toMarkdown, type Facts, type Review} from './gate.ts';
+import {judge as judgeChange, readFacts, readRules, toMarkdown, type Facts, type Proof, type Review, type Rules} from './gate.ts';
 
 const commit = 'a'.repeat(40);
 const other = 'b'.repeat(40);
@@ -8,8 +8,11 @@ const input = {requiredChecks: ['CI'], lowRisk: ['src/', 'docs/', 'README.md'], 
 const waiting = readRules(input);
 const auto = readRules({...input, autoMerge: true});
 const review: Review = {complete: true, verdict: 'correct', proposal: {action: 'merge', why: 'fine'}, titles: [], risk: {door: 'two-way', blastRadius: 'small'}};
+const proof: Proof = {passed: true, failsWithoutChange: true};
+/** With a good proof, for the tests that are about something else. */
+const judge = (facts: Facts, rules: Rules, review?: Review) => judgeChange(facts, rules, review, proof);
 const facts = (changes: Partial<Facts> = {}): Facts =>
-  readFacts({commit, files: [{path: 'src/a.ts'}, {path: 'src/a.test.ts'}], lines: 20, checks: [{name: 'CI', passed: true}], reviewedCommit: commit, ...changes});
+  readFacts({commit, files: [{path: 'src/a.ts'}, {path: 'src/a.test.ts'}], lines: 20, checks: [{name: 'CI', passed: true}], reviewedCommit: commit, provenCommit: commit, ...changes});
 
 test('a low-risk change waits for a person, unless the project merges those automatically', () => {
   const decision = judge(facts(), waiting, review);
@@ -53,6 +56,26 @@ for (const [name, [changes, given, reason]] of Object.entries(risky)) {
   });
 }
 
+// Any edit to a test file used to be enough, also one that has nothing to do with the change.
+const unproven: Record<string, [Partial<Facts>, Proof | undefined, RegExp]> = {
+  'a test that passes without the change': [{}, {...proof, failsWithoutChange: false}, /no test fails without the change/],
+  'no proof': [{}, undefined, /no proof/],
+  'a proof of another commit': [{provenCommit: other}, proof, /not about this commit/],
+  'a proof of an unknown commit': [{provenCommit: undefined}, proof, /not about this commit/],
+  'a proof with a failed check': [{}, {...proof, passed: false}, /failed check/],
+  'a proof that did not try it without the change': [{}, {passed: true}, /does not say/],
+};
+for (const [name, [changes, given, reason]] of Object.entries(unproven)) {
+  test(`needs a person: ${name}`, () => {
+    const decision = judgeChange(facts(changes), auto, review, given);
+    assert.equal(decision.verdict, 'needs a person');
+    assert.match(decision.reasons.join('\n'), reason);
+    assert.equal(decision.reasons.length, 1);
+    // Only places that need a test need the proof.
+    assert.equal(judgeChange(facts({...changes, files: [{path: 'docs/a.md'}]}), auto, review, given).verdict, 'merge');
+  });
+}
+
 test('the risk only ever adds reasons', () => {
   const claimedRisk = {door: 'two-way', blastRadius: 'none'};
   const none = {...review, risk: claimedRisk};
@@ -91,7 +114,7 @@ test('rules that are missing, misspelled or of the wrong kind are errors', () =>
 });
 
 test('facts that are incomplete are errors', () => {
-  for (const changes of [{commit: 'abc1234'}, {approvedCommit: 'aaaaaaa'}, {files: []}, {lines: undefined}, {checks: undefined}, {checks: [{name: 'CI'}]}, {checks: [{name: 'CI', passed: 'false'}]}, {claimedRisk: {door: 'two-way'}}]) {
+  for (const changes of [{commit: 'abc1234'}, {approvedCommit: 'aaaaaaa'}, {provenCommit: 'aaaaaaa'}, {files: []}, {lines: undefined}, {checks: undefined}, {checks: [{name: 'CI'}]}, {checks: [{name: 'CI', passed: 'false'}]}, {claimedRisk: {door: 'two-way'}}]) {
     assert.throws(() => facts(changes as Partial<Facts>), JSON.stringify(changes));
   }
 });

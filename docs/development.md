@@ -25,11 +25,12 @@ npm ci --ignore-scripts --prefix modules/implement/src   # once
 node --test 'modules/*/src/*.test.ts' '*/*.test.ts'      # fast
 dagger check                                             # what CI runs
 node evals/run.ts                                        # real models, a few cents; name cases to run only those
+node evals/run.ts --times 5                              # how often each case passes
 ```
 
 Tests can't tell you if a prompt works. So after changing a prompt, a default model or how pi is called, run the
-[evals](../evals/run.ts). They need `OPENCODE_API_KEY`, and CI doesn't run them. When something goes wrong with a real
-change, turn it into a case.
+[evals](../evals/run.ts), with `--times`: a model doesn't answer the same every time, so one pass can be luck. They need
+`OPENCODE_API_KEY`, and CI doesn't run them. When something goes wrong with a real change, turn it into a case.
 
 ## Add a module
 

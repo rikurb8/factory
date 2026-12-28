@@ -8,7 +8,8 @@
 2. **[Verify](../modules/verify/README.md)** runs your checks on the patch, and **[review](../modules/review/README.md)**
    lets models read it. Neither needs the other, so they can run at the same time.
 3. Findings go back to implement as a new task, with the session of the first run.
-4. **[Gate](../modules/gate/README.md)** gets the facts about the change, the review and your rules, and gives a verdict.
+4. **[Gate](../modules/gate/README.md)** gets the facts about the change, the review, the proof and your rules, and
+   gives a verdict.
 5. A person approves and merges.
 
 You can use one module without the rest. Review works on a diff that a person wrote, and verify works without a patch.
@@ -24,7 +25,7 @@ why verify runs them again in a place the agent can't reach.
 | Result | What it's worth |
 | --- | --- |
 | `report.json` of implement | The agent's claim |
-| `verify.json` | Proof that the commands passed. Not that they test the right thing. |
+| `verify.json` | Proof that the commands passed. With `--tests`, also that a test fails without the change. Not that the tests are good. |
 | `review.json` | Advice from models, which can be wrong |
 | `gate.json` | What your rules say about those facts. As true as the facts are. |
 

@@ -25,23 +25,26 @@ type Verify {
     `npm ci && npm test`.
     """
     checks: String!,
+    """
+    Which files are tests, as globs, one per line: `**/*.test.js`. Then each check also runs without the change: on the
+    source with only these files of the patch. A test that proves something fails there.
+    """
+    tests: String! = "",
   ): Directory! @cache(policy: FunctionCachePolicy.NEVER) {
     let clean = directory.withDirectory(".", source, exclude: [".git"], gitignore: true)
     let files = if (patch == null) { clean } else { clean.withPatchFile(patch) }
-    let ready = environment
-      .withDirectory("/work", files)
-      .withWorkdir("/work")
-      # An identical exec would be answered from the cache, also with `NEVER` above.
-      .withEnvVariable("RUN", Random.string)
+    let ready = prepare(environment, files)
+    let globs = tests.split("\n").map { line => line.trimSpace }.filter { line => line != "" }
+    let without = prepare(environment, clean.withDirectory(".", files, include: globs))
 
     let commands = checks.split("\n").filter { line => line.trimSpace != "" }
     let results = commands.map { check, i =>
-      # Without `disableDaggerInDagger` the code under test could call the Dagger API.
-      let done = ready.withExec(["sh", "-c", check], expect: ReturnType.ANY, disableDaggerInDagger: true)
-      directory
-        .withNewFile(toString(i) + "/command", check)
-        .withNewFile(toString(i) + "/exitCode", toString(done.exitCode))
-        .withNewFile(toString(i) + "/output", done.combinedOutput)
+      let result = outcome(ready, check).withNewFile("command", check)
+      directory.withDirectory(
+        toString(i),
+        # No globs would include everything, which is the whole change.
+        if (globs == []) { result } else { result.withDirectory("withoutChange", outcome(without, check)) },
+      )
     }
 
     let input = results.reduce(container.from("node:26-bookworm-slim")) { box, result =>
@@ -51,5 +54,21 @@ type Verify {
       .withFile("/verify.ts", currentModule.source.file("src/verify.ts"))
       .withExec(["node", "/verify.ts", "/in", "/out"])
       .directory("/out")
+  }
+
+  let prepare(environment: Container!, files: Directory!): Container! {
+    environment
+      .withDirectory("/work", files)
+      .withWorkdir("/work")
+      # An identical exec would be answered from the cache, also with `NEVER` above.
+      .withEnvVariable("RUN", Random.string)
+  }
+
+  let outcome(ready: Container!, check: String!): Directory! {
+    # Without `disableDaggerInDagger` the code under test could call the Dagger API.
+    let done = ready.withExec(["sh", "-c", check], expect: ReturnType.ANY, disableDaggerInDagger: true)
+    directory
+      .withNewFile("exitCode", toString(done.exitCode))
+      .withNewFile("output", done.combinedOutput)
   }
 }

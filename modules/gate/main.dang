@@ -8,7 +8,7 @@ type Gate {
   """
   run(
     """
-    JSON about the change: commit, files, lines, checks, reviewedCommit and approvedCommit. See the README.
+    JSON about the change: commit, files, lines, checks, and which commit was reviewed, proven and approved. See the README.
     """
     facts: File!,
     """
@@ -19,12 +19,17 @@ type Gate {
     review.json of the review module. Without it a person has to approve.
     """
     review: File = null,
+    """
+    verify.json of the verify module, run with `tests`. Without it a person has to approve changes in `needsTest` places.
+    """
+    proof: File = null,
   ): Directory! {
     let base = container.from("node:26-bookworm-slim")
       .withFile("/gate.ts", currentModule.source.file("src/gate.ts"))
       .withFile("/in/facts.json", facts)
       .withFile("/in/rules.json", rules)
-    let input = if (review == null) { base } else { base.withFile("/in/review.json", review) }
+    let reviewed = if (review == null) { base } else { base.withFile("/in/review.json", review) }
+    let input = if (proof == null) { reviewed } else { reviewed.withFile("/in/proof.json", proof) }
     input.withExec(["node", "/gate.ts", "/in", "/out"]).directory("/out")
   }
 }
