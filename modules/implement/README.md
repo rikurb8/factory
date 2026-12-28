@@ -79,7 +79,7 @@ change with any commit.
 ## Limits
 
 - The agent can write to its own report. Use `verify` for proof.
-- `--max-cost` goes by the prices pi knows, and a run can go over it by one answer. It doesn't stop a model without a
+- `--max-cost` goes by the prices pi knows, and a run can go over it by one answer, or a few if they take less than a quarter of a second. It doesn't stop a model without a
   price, or see what a subscription has left. A small bug fix in this repository took 8 minutes and $0.83 with Kimi K3.1
   Pro, the default before DeepSeek V4.1 Flash.
 - If the `dagger` command itself is killed, for example by a CI timeout, there is no patch and no session. Set `--minutes`

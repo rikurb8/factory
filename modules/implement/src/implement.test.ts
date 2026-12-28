@@ -120,9 +120,22 @@ test('a new task replaces work that was stopped half way', async () => {
   assert.match(prompts[1], /Do this instead/);
 });
 
+test('a new task that had no time to start still replaces the old one', async () => {
+  const {run, script, prompts} = setup([bash('sleep 60')]);
+  await run({milliseconds: 1_000});
+  script([]);
+  assert.equal((await run({task: 'Do this instead', milliseconds: 0})).status, 'stopped');
+  prompts.length = 0;
+  let seen = '';
+  script([bash('echo ok > result'), (context) => { seen = JSON.stringify(context.messages); return finish(); }]);
+  assert.equal((await run({task: 'Do this instead'})).status, 'done');
+  assert.match(seen, /Do this instead/);
+  assert.ok(!prompts.some((prompt) => prompt.includes('Write ok')), prompts.join('\n'));
+});
+
 test('an amount of dollars arrives as a number or as text', () => {
   assert.deepEqual(['2', '"2"', '0.5'].map(readDollars), [2, 2, 0.5]);
-  for (const wrong of ['0', '-1', '"two"', 'null', '']) assert.throws(() => readDollars(wrong), /not an amount/);
+  for (const wrong of ['0', '-1', '"two"', 'null', '', '1e999']) assert.throws(() => readDollars(wrong), /not an amount/);
 });
 
 test('a failed model stops the run, and the session goes on after it', async () => {

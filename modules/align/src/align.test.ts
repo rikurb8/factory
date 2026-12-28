@@ -81,6 +81,16 @@ test('a brief that was still too long when the money ran out is not lost', async
   assert.match(toMarkdown(report), /^# Brief: ready\n\n\*\*This has 617 words/);
 });
 
+test('a draft is not lost when the agent stops without finishing, and a yes to it counts', async () => {
+  const long = 'word '.repeat(600);
+  const {run, script} = setup([finish({design: long, questions: [question]}), say('Hm.'), bash('sleep 60')]);
+  assert.equal((await run({task: 'Yes', milliseconds: 1_500})).status, 'questions');
+  script([finish()]);
+  const report = await run({task: 'Yes'});
+  assert.equal(report.status, 'ready');
+  assert.deepEqual(report.asked, ['Yes', 'Yes']);
+});
+
 test('without a brief it says so, and the same task goes on', async () => {
   const {run, script} = setup([say('', {stopReason: 'error', errorMessage: 'invalid api key'})]);
   const report = await run();

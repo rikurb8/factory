@@ -92,13 +92,13 @@ export async function align(job: AgentJob, models: MutableModels): Promise<Repor
     async receive(brief) {
       if (!brief) return undefined;
       const words = wordsOf(brief);
-      return {report: brief, repair: words > maxWords ? shorten(words) : undefined};
+      // A long brief that the agent had no time or money left to shorten is still a brief.
+      return {report: brief, repair: words > maxWords ? shorten(words) : undefined, keep: true};
     },
   }, models);
   const {asked, cost} = ended;
-  // A long brief that the agent had no time or money left to shorten is still a brief.
-  const brief = 'report' in ended ? ended.report : ended.last;
-  if (!brief) return {status: 'stopped', summary: 'stopped' in ended ? ended.stopped : '', asked, cost};
+  if ('stopped' in ended) return {status: 'stopped', summary: ended.stopped, asked, cost};
+  const brief = ended.report;
   return {status: brief.questions.length ? 'questions' : 'ready', summary: brief.goal, brief, asked, cost};
 }
 

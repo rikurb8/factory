@@ -35,16 +35,17 @@ export type Role<Result, Report> = {
   finish: Parameters<typeof defineTool>[0]['parameters'];
   /**
    * Called with what the agent gave to `finish`, or with nothing if it stopped without. With `repair` that message goes
-   * back to the agent, and `report` counts only if it has used up its repairs.
+   * back to the agent, and `report` counts only if it has used up its repairs. With `keep` it also counts if the run is
+   * stopped before the repair is done.
    */
-  receive(result: Result | undefined, exec: Exec): Promise<{report: Report; repair?: string} | undefined>;
+  receive(result: Result | undefined, exec: Exec): Promise<{report: Report; repair?: string; keep?: boolean} | undefined>;
 };
 
 /**
- * `stopped`: why there is no report. The same task with the same session goes on from here. `last` is the report that the
- * agent was asked to repair, if it had one in this run. `asked`: every task of the session, word for word.
+ * `stopped`: why there is no report. The same task with the same session goes on from here. `asked`: every task of the
+ * session, word for word.
  */
-export type Ended<Report> = {cost: number; asked: string[]} & ({report: Report} | {stopped: string; last?: Report});
+export type Ended<Report> = {cost: number; asked: string[]} & ({report: Report} | {stopped: string});
 
 /** What a run of a module gives back: files for /out, by name. `job` is what `main.ts` got, with the module's own options. */
 export type Program = (job: AgentJob & {options: Record<string, unknown>}, models: MutableModels) => Promise<Record<string, string>>;
@@ -62,7 +63,7 @@ class LimitReached extends Error {}
 /** `--max-cost` as main.dang passes it on. With Dagger 1.0 a `Float` that someone gives is a string: `2` or `"2"`. */
 export function readDollars(json: string): number {
   const dollars = json ? Number(JSON.parse(json)) : NaN;
-  if (!(dollars > 0)) throw new Error(`not an amount of dollars: ${json}`);
+  if (!(dollars > 0 && dollars < Infinity)) throw new Error(`not an amount of dollars: ${json}`);
   return dollars;
 }
 
@@ -77,7 +78,6 @@ export async function runAgent<Result, Report>(job: AgentJob, role: Role<Result,
   // The same text means "go on" only after a run that was stopped. After a finished one it is said again, such as "yes".
   const goesOn = saved && !saved.finished && saved.asked?.at(-1) === job.task;
   let progress: Progress = goesOn ? saved : {asked: [...(saved?.asked ?? []), job.task], finished: false, round: 0, message: (saved?.message ?? -1) + 1, prompt: job.task};
-  save(progress);
 
   const limit = new AbortController();
   const timer = setTimeout(() => limit.abort(new LimitReached('Out of time.')), job.milliseconds);
@@ -115,8 +115,12 @@ export async function runAgent<Result, Report>(job: AgentJob, role: Role<Result,
   };
   const watch = setInterval(checkCost, 250);
 
-  let last: Report | undefined;
-  const stopped = async (why: string) => ({stopped: why, last, asked: progress.asked, cost: await totalCost()});
+  const done = async (report: Report) => {
+    save({...progress, finished: true});
+    return {report, asked: progress.asked, cost: await totalCost()};
+  };
+  let kept: {report: Report} | undefined;
+  const stopped = async (why: string) => (kept ? done(kept.report) : {stopped: why, asked: progress.asked, cost: await totalCost()});
 
   try {
     const agent = {model: job.model, cwd: job.work, maxTurns};
@@ -125,6 +129,8 @@ export async function runAgent<Result, Report>(job: AgentJob, role: Role<Result,
     await root.configure(agent, BACKGROUND_CONTEXT);
     // Otherwise a new task waits until the agent is done with the work that was stopped.
     if (!goesOn) await root.abort(context);
+    // Not before that: a run that is stopped here has to begin with the new task again.
+    save(progress);
 
     for (;;) {
       // An id the conversation has seen before finds that message again instead of sending it twice.
@@ -141,11 +147,8 @@ export async function runAgent<Result, Report>(job: AgentJob, role: Role<Result,
       const said = answer?.model?.[0];
       const call = said?.role === 'assistant' ? said.content.find((part) => part.type === 'toolCall' && part.name === finish.name) : undefined;
       const received = await role.receive(call?.type === 'toolCall' ? (call.arguments as Result) : undefined, exec);
-      if (received && (!received.repair || progress.round === maxRepairs)) {
-        save({...progress, finished: true});
-        return {report: received.report, asked: progress.asked, cost: await totalCost()};
-      }
-      last = received?.report;
+      if (received && (!received.repair || progress.round === maxRepairs)) return await done(received.report);
+      if (received?.keep) kept = received;
       if (progress.round === maxRepairs) return await stopped('The agent never said that it was finished.');
 
       const prompt = received?.repair ?? 'You stopped without calling `finish`. Go on if the task is not done, then call it.';
