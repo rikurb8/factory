@@ -37,7 +37,7 @@ type Implement {
     """
     A pi model id.
     """
-    model: String! = "opencode-go/kimi-k3.1-pro",
+    model: String! = "opencode-go/deepseek-v4.1-flash",
     """
     The key of the model's provider.
     """
