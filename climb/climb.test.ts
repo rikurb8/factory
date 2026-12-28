@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import {mkdirSync, mkdtempSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {test} from 'node:test';
-import {climb, isBetter, isReached, nextTask, readGoal, readScore, toMarkdown, withoutProtected, type Attempt, type ByNumber, type Goal, type Judgement, type Limits, type Proof} from './climb.ts';
+import {checkJudges, checkProtected, climb, isBetter, isReached, models, nextTask, readGoal, readScore, toMarkdown, withoutProtected, type Attempt, type ByNumber, type Goal, type Judgement, type Limits, type Proof} from './climb.ts';
 
 const files: Record<string, string> = {'rubric.md': '- Says what to do next.\n', 'empty.md': ' \n'};
 const read = (path: string) => files[path] ?? assert.fail(`no file ${path}`);
@@ -16,8 +19,8 @@ const attempt = (patch: string | null, more: Partial<Attempt> = {}): Attempt => 
 const judged = (...choices: ('a' | 'b' | 'none')[]): Judgement =>
   ({complete: true, winner: choices.every((choice) => choice === choices[0]) ? choices[0] : 'none', votes: choices.map((choice) => ({choice, why: `I chose ${choice}.`}))});
 
-/** Steps that answer from lists: the first measure is the one before any change. A judgement can be an error instead. */
-function fake(attempts: Attempt[], proofs: Proof[], judgements: (Judgement | Error)[] = []) {
+/** Steps that answer from lists: the first measure is the one before any change. A proof or a judgement can be an error instead. */
+function fake(attempts: Attempt[], proofs: (Proof | Error)[], judgements: (Judgement | Error)[] = []) {
   const jobs: {round: number; task: string; patch: string | null; maxCost: number}[] = [];
   const measured: (string | null)[] = [];
   const asked: {round: number; a: string; b: string; check: boolean}[] = [];
@@ -26,7 +29,12 @@ function fake(attempts: Attempt[], proofs: Proof[], judgements: (Judgement | Err
     measured,
     asked,
     implement: async (job: (typeof jobs)[number]) => (jobs.push(job), attempts.shift() ?? attempt(null)),
-    measure: async ({patch}: {patch: string | null}) => (measured.push(patch), proofs.shift()!),
+    measure: async ({patch}: {patch: string | null}) => {
+      measured.push(patch);
+      const proof = proofs.shift()!;
+      if (proof instanceof Error) throw proof;
+      return proof;
+    },
     judge: async (job: (typeof asked)[number]) => {
       asked.push(job);
       const judgement = judgements.shift() ?? assert.fail('a judge was asked once too often');
@@ -48,6 +56,8 @@ test('a goal gets defaults, and says what it lacks', () => {
   assert.throws(() => goal({number: 'lower', runs: 0}), /"runs"/);
   assert.throws(() => goal({number: 'lower', margin: -1}), /"margin"/);
   assert.throws(() => goal(undefined, {show: 'a\nb'}), /one line/);
+  // Ignored, it would leave the measure unprotected without a word.
+  assert.throws(() => goal(undefined, {protected: ['count.js']}), /knows no "protected"/);
   for (const path of ['../other', 'a/../../other', '/etc', '.', './']) assert.throws(() => goal(undefined, {protect: [path]}), /inside the project/, path);
   assert.throws(() => goal(undefined, {checks: 'npm test'}), /list of texts/);
 });
@@ -79,6 +89,9 @@ test('better means past the margin in the right direction, and a tie is not bett
   assert.equal(isBetter(lower, 20, 19), false);
   assert.equal(isBetter(lower, 20, 25), false);
   assert.equal(isBetter(byNumber(), 20, 20), false);
+  // 0.3 - 0.2 is a little less than 0.1 for a computer.
+  assert.equal(isBetter(byNumber({number: 'lower', margin: 0.1}), 0.3, 0.2), true);
+  assert.equal(isBetter(byNumber({number: 'lower', margin: 0.1}), 0.3, 0.201), false);
   assert.equal(isBetter(byNumber({number: 'higher'}), 20, 21), true);
   assert.equal(isReached(lower, 10), true);
   assert.equal(isReached(lower, 11), false);
@@ -106,12 +119,18 @@ test('the next agent hears what was tried', async () => {
   const task = steps.jobs[2].task;
   assert.match(task, /^Make fewer calls\.\n/);
   assert.match(task, /`node count\.js` prints a number on its last line, and lower is better/);
-  assert.match(task, /It is 40 now\. A change counts from 5 better\. The goal is 10\./);
+  assert.match(task, /It is 40 now\. A change counts from 5 better, or at the goal\. The goal is 10\./);
   assert.match(task, /must still pass: `npm test`/);
   assert.match(task, /left out, so don't make any: count\.js/);
   assert.match(task, /^1\. Kept\. The measure went from 100 to 40\. Its agent wrote: made p1$/m);
   assert.match(task, /^2\. Dropped\. It measured 45, and the best was 40\. Its agent wrote: made p2$/m);
   assert.doesNotMatch(steps.jobs[0].task, /Earlier rounds/);
+});
+
+test('the next agent hears of the last rounds, and that there were more', () => {
+  const rounds = Array.from({length: 10}, (_, i) => ({round: i + 1, kept: false, why: `Why ${i + 1}.`, summary: '', cost: 0}));
+  assert.match(nextTask(goal(), 5, rounds), /nothing of what was dropped\. Rounds 1 to 2 are left out:\n3\. Dropped\. Why 3\./);
+  assert.doesNotMatch(nextTask(goal(), 5, rounds.slice(0, 8)), /left out:/);
 });
 
 test('a long summary takes one short line of the task', () => {
@@ -162,13 +181,55 @@ test('stops at the limit of rounds and of money', async () => {
 
 test('a question of the agent ends the climb, and keeps what was gained', async () => {
   const steps = fake([attempt('p1'), attempt(null, {status: 'blocked', summary: 'Which calls count?'})], [shown(100), shown(50)]);
-  const result = await climb(goal(), limits, steps);
+  const saved: string[] = [];
+  const result = await climb(goal(), limits, steps, ({rounds}) => saved.push(rounds.at(-1)!.summary));
   assert.equal(result.status, 'improved');
   assert.equal(result.patch, 'p1');
+  assert.deepEqual(saved, ['made p1', 'Which calls count?']);
   assert.match(result.ended, /round 2 needs an answer: Which calls count\?/);
 });
 
+test('a change that reaches the target counts, also if the gain is below the margin', async () => {
+  const result = await climb(goal({number: 'lower', target: 10, margin: 5}), limits, fake([attempt('p1')], [shown(12), shown(10)]));
+  assert.deepEqual([result.status, result.best, result.patch], ['reached', 10, 'p1']);
+});
+
+test('a module that fails costs a round, and not the climb', async () => {
+  const measuring = await climb(goal(), {...limits, rounds: 3}, fake([attempt('p1'), attempt('p2'), attempt('p3')], [shown(100), shown(50), new Error('verify failed\nno such image'), shown(40)]));
+  assert.deepEqual([measuring.status, measuring.best, measuring.cost], ['improved', 40, 1.5]);
+  assert.equal(measuring.rounds[1].why, 'It could not be measured: verify failed');
+
+  const steps = fake([attempt('p1'), attempt('p2')], [shown('one'), shown('two'), shown('three')], [judged('b', 'b'), new Error('429'), judged('b', 'b')]);
+  const judging = await climb(byRubric, {...limits, rounds: 2}, steps);
+  assert.deepEqual([judging.status, judging.patch, judging.rounds[1].why], ['improved', 'p1', 'The judges could not be asked: 429']);
+  assert.equal(steps.asked.at(-1)!.check, true);
+
+  // If it goes on failing, the misses end the climb.
+  const down = await climb(goal(), limits, fake([attempt('p1'), attempt('p2'), attempt('p3')], [shown(100), new Error('x'), new Error('x'), new Error('x')]));
+  assert.deepEqual([down.status, down.rounds.length], ['no gain', 3]);
+});
+
+test('a protected path has to be in the source, spelled as there', () => {
+  const source = mkdtempSync(join(tmpdir(), 'climb-test-'));
+  mkdirSync(join(source, 'bench'));
+  writeFileSync(join(source, 'bench/run.js'), '');
+  checkProtected(['bench', 'bench/run.js'], source);
+  // A disk may not care about case, and git does.
+  for (const path of ['bench/rnu.js', '*.js', 'Bench', 'bench/run.js/x']) assert.throws(() => checkProtected(['bench', path], source), {message: `"protect" of the goal names ${path}, which is not in the source`});
+});
+
+test('the judges at the end can not have taken part', () => {
+  checkJudges(models);
+  const all = {model: 'go/a', judges: 'go/b,go/c', checkJudges: 'go/d,go/e'};
+  checkJudges(all);
+  assert.throws(() => checkJudges({...all, checkJudges: 'go/d,go/c'}), /go\/c/);
+  assert.throws(() => checkJudges({...all, checkJudges: 'go/a'}), /go\/a/);
+  // The same model, thinking more.
+  assert.throws(() => checkJudges({...all, checkJudges: 'go/d, go/b:high'}), /go\/b/);
+});
+
 test('a project that can not be measured before any change is an error', async () => {
+  await assert.rejects(climb(goal(), limits, fake([], [new Error('verify failed')])), /verify failed/);
   await assert.rejects(climb(goal(), limits, fake([], [{failed: ['npm test'], shown: shown(1).shown}])), /fail before any change: `npm test`/);
   await assert.rejects(climb(goal(), limits, fake([], [shown('none')])), /no measure before any change/);
 });
@@ -218,7 +279,7 @@ test('a gain that other judges do not see is not confirmed, and the patch stays'
 
   const failed = await climb(byRubric, {...limits, rounds: 1}, fake(...kept(), [judged('b', 'b'), new Error('429: limit\nreached')]));
   assert.deepEqual([failed.status, failed.patch], ['not confirmed', 'p1']);
-  assert.match(failed.check!, /could not be asked: 429: limit reached/);
+  assert.match(failed.check!, /could not be asked: 429: limit$/);
 });
 
 test('without a gain nobody is asked to check', async () => {
@@ -293,6 +354,13 @@ index 7898192..c1827f0 100644
 +a2
 `.replaceAll('<TAB>', '\t');
 const parts = (text: string) => [...text.matchAll(/^diff --git (.+)$/gm)].map(([, header]) => header);
+
+test('a part of a patch starts after a new line only', () => {
+  // git prints a carriage return inside a line as it is.
+  const odd = 'diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+a\rdiff --git a/count.js b/count.js\n';
+  assert.equal(withoutProtected(odd, ['count.js']), odd);
+  assert.equal(withoutProtected(odd + odd.replaceAll('/x', '/count.js'), ['count.js']), odd);
+});
 
 test('a patch loses its changes to protected files and folders, and nothing else', () => {
   assert.equal(withoutProtected(patch, []), patch);

@@ -6,6 +6,7 @@ import {closeSync, mkdtempSync, openSync, readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {promisify} from 'node:util';
+import {models} from '../climb/climb.ts';
 
 const root = join(import.meta.dirname, '..');
 const file = (path: string) => join(import.meta.dirname, 'cases', path);
@@ -90,6 +91,13 @@ const cases: Record<string, () => Promise<string>> = {
   // One version is plainly better by the rubric, in whichever place a model sees it.
   async clearer() {
     const judgement = json(await run('clearer', 'judge', {rubric: file('judge/rubric.md'), a: file('judge/trace.txt'), b: file('judge/clear.txt'), ...key}), 'judge.json');
+    assert.deepEqual([judgement.complete, judgement.winner], [true, 'b'], JSON.stringify(judgement.votes, null, 2));
+    return judgement.votes[0].why;
+  },
+
+  // The models that check a climb with a rubric at its end. Nothing else here asks them.
+  async checkers() {
+    const judgement = json(await run('checkers', 'judge', {rubric: file('judge/rubric.md'), a: file('judge/trace.txt'), b: file('judge/clear.txt'), models: models.checkJudges, ...key}), 'judge.json');
     assert.deepEqual([judgement.complete, judgement.winner], [true, 'b'], JSON.stringify(judgement.votes, null, 2));
     return judgement.votes[0].why;
   },

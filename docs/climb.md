@@ -43,14 +43,16 @@ A rubric:
 | `task` | What to improve, for the agent |
 | `checks` | Commands that must pass, whatever the measure says. A change that fails one is dropped. |
 | `show` | The measure: one command, and what it prints is what counts |
-| `protect` | Files and folders that no change may touch: the measure, and tests that must stay as they are |
+| `protect` | Files and folders that no change may touch: the measure, and tests that must stay as they are. Each has to be there; patterns don't work. |
 | `better` | How two results compare: `number` or `rubric` |
 
 Every command is one line and runs on its own fresh copy, so each does its own setup: `npm ci && node bench.js`.
 
-**`number`** is `higher` or `lower`. The measure prints the number on its last line.
+**`number`** is `higher` or `lower`. The measure prints the number on its last line. What it writes to
+stderr counts too, so add `2>/dev/null` if a warning can come after the number.
 
-- `margin`: how much better a change must be to count, in the unit of the measure. 0 by default. A tie never counts.
+- `margin`: how much better a change must be to count, in the unit of the measure. 0 by default. A tie never counts,
+  and a change that reaches the target always does.
 - `runs`: how often the measure runs. The middle result counts. 1 by default; use more if the number varies.
 - `target`: the climb ends when the measure is there.
 
@@ -61,12 +63,12 @@ too. When the rounds are over, judges that took no part compare the result with 
 ## A round
 
 1. `implement` gets the task, where the measure is and what earlier rounds did, and the source with the best patch so far.
-   Every round starts a new session, so an agent knows of dropped changes only what that list says.
+   Every round starts a new session, so an agent knows of dropped changes only what that list says. It holds the last 8.
 2. Changes to protected files are taken out of its patch. What is left is the candidate.
 3. `verify` runs the checks and the measure on a clean copy with the candidate.
 4. The candidate becomes the best if the checks pass and the measure is better.
 
-Rounds end at the target, or at a limit:
+Rounds end at the target, at a question of the agent, or at a limit:
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -74,9 +76,9 @@ Rounds end at the target, or at a limit:
 | `--max-cost` | 10 | Dollars for the agents of all rounds. One round gets at most 2. |
 | `--misses` | 3 | Rounds in a row without a gain |
 | `--minutes` | 30 | Time for the agent of one round |
-| `--model` | that of `implement` | The model that makes the changes |
-| `--judges` | those of `judge` | The models that judge the rounds |
-| `--check-judges` | `opencode-go/glm-5.4`, `opencode-go/deepseek-v4-pro` | The models that check the result at the end |
+| `--model` | `opencode-go/deepseek-v4.1-flash` | The model that makes the changes |
+| `--judges` | `opencode-go/deepseek-v4.1-flash`, `opencode-go/minimax-m3.1-flash` | The models that judge the rounds |
+| `--check-judges` | `opencode-go/glm-5.4`, `opencode-go/deepseek-v4-pro` | The models that check the result at the end. None of them may be `--model` or one of `--judges`. |
 | `--api-key`, `--api-key-name` | `env://OPENCODE_API_KEY` | As for the modules |
 
 Without `--out` the result goes to a new temporary folder, and the first line printed says where.
@@ -94,12 +96,12 @@ Each of `rounds` has `kept`, `why`, `summary` (what the agent wrote), `cost` and
 | `status` | What happened | What to do |
 | --- | --- | --- |
 | `reached` | The measure is at the target | Verify and review the patch |
-| `improved` | Better than at the start, and a limit ended it | The same, or climb on from it |
+| `improved` | Better than at the start, and a limit or a question ended it | The same, or climb on from it |
 | `not confirmed` | The judges of the rounds found it better, and those at the end did not | Read both versions in `check/` yourself |
 | `no gain` | Nothing was kept | Read `rounds` for why |
 
 All of these end the script well, so scripts have to read `status`. It fails if the checks fail or the measure doesn't
-work before any change, and if a module can't be called. `best.patch` and `climb.json` are written after every round, so
+work before any change, and if `implement` can't start. `best.patch` and `climb.json` are written after every round, so
 what a climb had when it was stopped is still there.
 
 ## What it can reach
@@ -115,7 +117,7 @@ goes to an agent that can do no more than `implement` allows.
   measured, or from fitting one benchmark and nothing else. The task forbids that, and only a review finds it.
 - Agents learn what pleases the judges, round by round. The check at the end is by other models, and still by models.
 - One change is tried per round, from the best so far. A goal that needs a step back first is not reached.
-- An agent out of time or money, or a model that fails, costs a round.
+- An agent out of time or money, a model that fails, or a change that can't be measured costs a round.
 - A climb that was stopped can't go on. Start a new one on the source with `best.patch` applied.
 - `cost` and `--max-cost` count the agents. The judges, four short answers for each comparison, are not counted. A round
   can go over its share as far as `implement` can.

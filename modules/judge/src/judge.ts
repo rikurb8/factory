@@ -9,9 +9,9 @@ export type Side = 'a' | 'b';
 export type Vote = {model: string; first: Side; choice: Side | 'none'; why: string; text: string};
 /**
  * `winner`: the version that every answer was for, or `none`. `complete`: every model answered in both orders and saw
- * both versions whole. If not, a person should look.
+ * both versions whole. If not, a person should look, and `missing` says why.
  */
-export type Judgement = {complete: boolean; winner: Side | 'none'; votes: Omit<Vote, 'text'>[]; text: string};
+export type Judgement = {complete: boolean; winner: Side | 'none'; missing?: string; votes: Omit<Vote, 'text'>[]; text: string};
 
 // shortcut: a longer version is cut off here, upgrade to judging part by part if versions get that long.
 export const maxVersion = 100_000;
@@ -67,21 +67,24 @@ export function readVote(model: string, first: Side, reply: string): Vote {
 export function combine(votes: Vote[], {failed = [], cut = false}: {failed?: string[]; cut?: boolean} = {}): Judgement {
   if (!votes.length) throw new Error('no model gave an answer');
   const parts = votes.map(({model, first, choice, why, text}) => `## ${model}, with ${first} first: ${choice}\n\n${text}\n\n${why}`);
-  if (cut) parts.push(`Only the first ${maxVersion} characters of a version were judged.`);
-  if (failed.length) parts.push(`These did not answer: ${failed.join(', ')}.`);
+  const missing = [
+    cut ? `Only the first ${maxVersion} characters of a version were judged.` : '',
+    failed.length ? `These did not answer: ${failed.join(', ')}.` : '',
+  ].filter(Boolean).join(' ');
   return {
     complete: !cut && !failed.length,
     winner: !failed.length && votes.every(({choice}) => choice === votes[0].choice) ? votes[0].choice : 'none',
+    ...(missing && {missing}),
     votes: votes.map(({text, ...vote}) => vote),
     text: parts.join('\n\n---\n\n'),
   };
 }
 
-const cell = (text: string) => text.replace(/\s+/g, ' ').replaceAll('|', '\\|');
+const cell = (text: string) => text.replace(/\s+/g, ' ').slice(0, 500).replaceAll('|', '\\|');
 
-export const toMarkdown = ({complete, winner, votes, text}: Judgement) => [
+export const toMarkdown = ({complete, winner, missing, votes, text}: Judgement) => [
   `## Judge: ${winner === 'none' ? 'no winner' : `${winner} is better`}`,
-  complete ? '' : '**Incomplete:** a person should look. The end of the details says what is missing.',
+  complete ? '' : `**Incomplete:** a person should look. ${missing}`,
   `| Model | Saw first | Chose | Why |\n| --- | --- | --- | --- |\n${votes.map(({model, first, choice, why}) => `| ${cell(model)} | ${first} | ${choice} | ${cell(why)} |`).join('\n')}`,
   `<details><summary><b>Details</b></summary>\n\n${text.slice(0, maxDetails)}\n\n</details>`,
 ].filter(Boolean).join('\n\n') + '\n';

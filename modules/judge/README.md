@@ -26,6 +26,7 @@ So a model that prefers whatever it reads first gives no winner, and so does one
 | --- | --- |
 | `winner` | `a`, `b` or `none` |
 | `complete` | Every model answered in both orders, and saw both versions whole. If `false`, a person should look. |
+| `missing` | What is missing, if it is not complete |
 | `votes` | Each answer: `model`, `first` (the version it saw first), `choice` (`a`, `b` or `none`) and `why` |
 | `text` | The full answers |
 

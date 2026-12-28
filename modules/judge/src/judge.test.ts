@@ -36,7 +36,7 @@ test('a model that prefers a place gives no winner', () => {
 test('a missing answer could have been against it, so there is no winner', () => {
   const judgement = combine(model('m', 'second', 'first'), {failed: ['n with a first', 'n with b first']});
   assert.deepEqual([judgement.winner, judgement.complete], ['none', false]);
-  assert.match(judgement.text, /did not answer: n with a first, n with b first/);
+  assert.match(judgement.missing!, /did not answer: n with a first, n with b first/);
   assert.throws(() => combine([]), /no model/);
 });
 
@@ -68,4 +68,12 @@ test('a rubric is used whole or not at all', () => {
   assert.equal(readRubric('- Is short\n'), '- Is short\n');
   assert.throws(() => readRubric(' \n'), /empty/);
   assert.throws(() => readRubric('x'.repeat(20_001)), /longer than 20000/);
+});
+
+test('the report says what is missing and fits in a GitHub comment, however long the answers are', () => {
+  const long = Array.from({length: 8}, (): Vote => ({model: 'm', first: 'a', choice: 'b', why: 'w'.repeat(5_000), text: 'x'.repeat(30_000)}));
+  const markdown = toMarkdown(combine(long, {failed: ['n with a first'], cut: true}));
+  assert.ok(markdown.length < 65_536, `${markdown.length}`);
+  assert.match(markdown, /\*\*Incomplete:\*\* a person should look\. .*These did not answer: n with a first\./);
+  assert.match(markdown, /Only the first 100000 characters of a version were judged\./);
 });

@@ -6,7 +6,7 @@ import {closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {parseArgs} from 'node:util';
-import {climb, readGoal, toMarkdown, withoutProtected, type Result, type Steps} from './climb.ts';
+import {checkJudges, checkProtected, climb, models, readGoal, toMarkdown, withoutProtected, type Result, type Steps} from './climb.ts';
 
 const usage = 'usage: node climb/run.ts <goal.json> --source <folder> --environment <image> [--out <folder>] [--rounds 5] [--max-cost 10] [--misses 3] [--minutes 30] [--model <pi model>] [--judges <pi model>,...] [--check-judges <pi model>,...] [--api-key env://OPENCODE_API_KEY] [--api-key-name <variable>]';
 const {values: options, positionals} = parseArgs({allowPositionals: true, options: {
@@ -17,10 +17,9 @@ const {values: options, positionals} = parseArgs({allowPositionals: true, option
   'max-cost': {type: 'string', default: '10'},
   misses: {type: 'string', default: '3'},
   minutes: {type: 'string', default: '30'},
-  model: {type: 'string'},
-  judges: {type: 'string'},
-  // Not the judges of the rounds, which are the defaults of the judge module, and not the model that makes the changes.
-  'check-judges': {type: 'string', default: 'opencode-go/glm-5.4,opencode-go/deepseek-v4-pro'},
+  model: {type: 'string', default: models.model},
+  judges: {type: 'string', default: models.judges},
+  'check-judges': {type: 'string', default: models.checkJudges},
   'api-key': {type: 'string', default: 'env://OPENCODE_API_KEY'},
   'api-key-name': {type: 'string'},
 }});
@@ -35,6 +34,8 @@ const minutes = amount('minutes');
 
 const goal = readGoal(readFileSync(positionals[0], 'utf8'), (path) => readFileSync(resolve(dirname(positionals[0]), path), 'utf8'));
 const source = resolve(options.source);
+checkProtected(goal.protect, source);
+if ('rubric' in goal.better) checkJudges({model: options.model, judges: options.judges, checkJudges: options['check-judges']});
 const out = options.out ? resolve(options.out) : mkdtempSync(join(tmpdir(), 'factory-climb-'));
 const root = join(import.meta.dirname, '..');
 
@@ -66,7 +67,7 @@ const steps: Steps = {
     writeFileSync(join(folder, 'task.md'), task);
     const change = await call('implement', {
       task: join(folder, 'task.md'), source, patch: patch ?? undefined, environment: options.environment,
-      checks: goal.checks.join('\n') || undefined, minutes: String(minutes), 'max-cost': maxCost.toFixed(2),
+      checks: goal.checks.join('\n') || undefined, minutes: String(minutes), 'max-cost': String(maxCost),
       model: options.model, 'api-key': options['api-key'], 'api-key-name': options['api-key-name'],
     }, join(folder, 'change'));
     const {status, summary, cost} = json(change, 'report.json');
