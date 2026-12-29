@@ -32,8 +32,8 @@ export function readRubric(source: string) {
 export function readBrief(text: string) {
   if (!text.trim()) throw new Error('the brief is empty');
   // What `align` writes if it was stopped, and at the end of a brief that is too long.
-  if (/^# No brief$/m.test(text.split('\n', 1)[0])) throw new Error('there is no brief in this file: align was stopped before it had one');
-  return {text: text.slice(0, maxBrief), cut: text.length > maxBrief || /\n\[cut off: [^\n]*\]\s*$/.test(text)};
+  if (text.startsWith('# No brief\n\nThe agent was stopped before it had one.')) throw new Error('there is no brief in this file: align was stopped before it had one');
+  return {text: text.slice(0, maxBrief), cut: text.length > maxBrief || text.trimEnd().endsWith('[cut off: brief.json has all of it]')};
 }
 
 // Only in the prompt if there is a brief, so a review without one stays as it was.

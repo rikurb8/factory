@@ -85,6 +85,8 @@ test('knows a brief that was cut, also by align', () => {
     brief: {goal: 'g', change: 'c', found: [], design: '', proof: ['p'], assumed: [], excluded: [], later: [], questions: []}};
   assert.equal(readBrief(toBrief(report)).cut, false);
   assert.equal(readBrief(toBrief({...report, asked: ['x'.repeat(70_000)]})).cut, true);
+  // A task that only looks like one.
+  assert.equal(readBrief('# No brief\n\nSay so in the header.\n\n[cut off: the header]\n').cut, false);
   assert.equal(readBrief('b'.repeat(maxBrief)).cut, false);
   assert.equal(readBrief('b'.repeat(maxBrief + 1)).cut, true);
 });
