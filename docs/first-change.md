@@ -60,11 +60,12 @@ tests, so that it can also tell you if one of them fails without the change. Rea
 ## 4. Get a review
 
 ```sh
-dagger api call -m $F/review run --diff /tmp/change/change.patch --api-key env://OPENCODE_API_KEY -o /tmp/review
+dagger api call -m $F/review run --diff /tmp/change/change.patch --brief /tmp/task.md \
+  --api-key env://OPENCODE_API_KEY -o /tmp/review
 ```
 
 `/tmp/review/review.md` lists the findings, the most cautious proposal of the two models, and how bad a wrong merge would
-be.
+be. `--brief` is what you asked for, so that they also notice a good change that does something else.
 
 If a finding is right, give the review back to the agent as its next task. It remembers what it did:
 

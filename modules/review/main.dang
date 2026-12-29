@@ -16,6 +16,11 @@ type Review {
     """
     discussion: File = null,
     """
+    What the change is for: `brief.md` of `align`, or the task in any other form. With it, the models also report where the
+    diff does something else.
+    """
+    brief: File = null,
+    """
     pi model ids. They miss different things, so two are better than one.
     """
     models: [String!]! = ["opencode-go/deepseek-v4.1-flash", "opencode-go/minimax-m3.1-flash"],
@@ -32,7 +37,8 @@ type Review {
       .withFile("/review/review.ts", currentModule.source.file("src/review.ts"))
       .withFile("/review/rubric.ts", rubric)
       .withFile("/in/diff", diff)
-    let input = if (discussion == null) { base.withNewFile("/in/discussion", "") } else { base.withFile("/in/discussion", discussion) }
+    let discussed = if (discussion == null) { base.withNewFile("/in/discussion", "") } else { base.withFile("/in/discussion", discussion) }
+    let input = if (brief == null) { discussed } else { discussed.withFile("/in/brief", brief) }
     input
       # An identical exec would be answered from the cache, also with `Never` above.
       .withEnvVariable("RUN", Random.string)

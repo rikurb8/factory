@@ -3,7 +3,7 @@
 Factory is a set of building blocks that take a change from an issue to a merge with coding agents. Each block does one
 job in [Dagger](https://dagger.io), so it runs the same on your laptop, in GitHub Actions and in other tools.
 
-![Align can turn a task into a brief, and a person corrects it. The task or the brief goes to implement, which gives a patch. Verify and review read the patch. Gate weighs what they found and gives a verdict for a person. Findings of review can go back to implement as a new task.](flow.svg)
+![Align can turn a task into a brief, and a person corrects it. The task or the brief goes to implement, which gives a patch. Verify and review read the patch, and review also the brief. Gate weighs what they found and gives a verdict for a person. Findings of review can go back to implement as a new task.](flow.svg)
 
 ## Why
 
@@ -17,7 +17,7 @@ Factory splits that into separate questions, and lets something else answer each
 | [Align](../modules/align/README.md) | Is this what you mean? | An agent writes it down, and you correct it |
 | [Implement](../modules/implement/README.md) | Can an agent make this change? | An agent with the project's tools |
 | [Verify](../modules/verify/README.md) | Does it work? | Your checks, in a clean container |
-| [Review](../modules/review/README.md) | Is it good? | Two models that see only the diff and the discussion |
+| [Review](../modules/review/README.md) | Is it good? | Two models that see only the diff, the discussion and the brief |
 | [Gate](../modules/gate/README.md) | May it be merged? | Fixed rules that your project writes |
 | [Judge](../modules/judge/README.md) | Which of two versions is better? | Models that compare them by your rubric |
 

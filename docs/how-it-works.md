@@ -2,13 +2,13 @@
 
 ## The path of a change
 
-![Align can turn a task into a brief, and a person corrects it. The task or the brief goes to implement, which gives a patch. Verify and review read the patch. Gate weighs what they found and gives a verdict for a person. Findings of review can go back to implement as a new task.](flow.svg)
+![Align can turn a task into a brief, and a person corrects it. The task or the brief goes to implement, which gives a patch. Verify and review read the patch, and review also the brief. Gate weighs what they found and gives a verdict for a person. Findings of review can go back to implement as a new task.](flow.svg)
 
 1. **[Align](../modules/align/README.md)**, if the task leaves room for doubt, writes down what it means. You correct the
    brief, and it becomes the task.
 2. **[Implement](../modules/implement/README.md)** gives a task to an agent. Out comes `change.patch`.
 3. **[Verify](../modules/verify/README.md)** runs your checks on the patch, and **[review](../modules/review/README.md)**
-   lets models read it. Neither needs the other, so they can run at the same time.
+   lets models read it, with the brief or the task if you give it to them. Neither needs the other, so they can run at the same time.
 4. Findings go back to implement as a new task, with the session of the first run.
 5. **[Gate](../modules/gate/README.md)** gets the facts about the change, the review, the proof and your rules, and
    gives a verdict.
