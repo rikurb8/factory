@@ -93,7 +93,8 @@ test('knows a brief that was cut, also by align', () => {
 
 test('there is nothing to compare with if the brief is empty or align had none', () => {
   assert.throws(() => readBrief(' \n'), /empty/);
-  assert.throws(() => readBrief(toBrief({status: 'stopped', summary: 'Out of time', asked: ['a'], cost: 0})), /stopped/);
+  const stopped = toBrief({status: 'stopped', summary: 'Out of time', asked: ['a'], cost: 0});
+  for (const text of [stopped, stopped.replaceAll('\n', '\r\n')]) assert.throws(() => readBrief(text), /stopped/);
 });
 
 test('a cut brief makes the review incomplete', () => {

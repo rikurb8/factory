@@ -29,7 +29,8 @@ export function readRubric(source: string) {
 }
 
 /** `cut`: a part is missing, which can hold what the change must not do. Fails if there is nothing to compare a diff with. */
-export function readBrief(text: string) {
+export function readBrief(source: string) {
+  const text = source.replaceAll('\r\n', '\n');
   if (!text.trim()) throw new Error('the brief is empty');
   // What `align` writes if it was stopped, and at the end of a brief that is too long.
   if (text.startsWith('# No brief\n\nThe agent was stopped before it had one.')) throw new Error('there is no brief in this file: align was stopped before it had one');

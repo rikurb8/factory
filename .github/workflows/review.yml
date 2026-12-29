@@ -40,6 +40,7 @@ jobs:
     steps:
       # The factory at the commit of this workflow file, so a project that pins the workflow pins the script and the module.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ inputs.brief }}
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
@@ -68,6 +69,7 @@ jobs:
             (.comments[] | "@\(.author.login) commented:\n\(.body)"),
             (.reviews[] | select(.body != "") | "@\(.author.login) reviewed (\(.state)):\n\(.body)")' > discussion.txt
       - name: Get the brief
+        if: ${{ inputs.brief }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -83,10 +85,11 @@ jobs:
           MODULE: github.com/${{ job.workflow_repository }}/modules/review@${{ job.workflow_sha }}
         run: |
           brief=()
-          if [ -f in/brief.md ]; then brief=(--brief in/brief.md); fi
+          note="This change was **not compared with a brief**, so the review doesn't say if it is what was wanted."
+          if [ -f in/brief.md ]; then brief=(--brief in/brief.md); note=$(cat in/note.md); fi
           dagger api call -m "$MODULE" run --diff change.diff --discussion discussion.txt "${brief[@]}" --api-key env://OPENCODE_API_KEY -o out --progress=report
           # Below the heading: what a model wrote can be cut off in the middle, and then hide what comes after it.
-          { head -n 2 out/review.md; cat in/note.md; echo; tail -n +3 out/review.md; } > review.md
+          { head -n 2 out/review.md; printf '%s\n\n' "$note"; tail -n +3 out/review.md; } > review.md
           mv review.md out/review.md
           # Kept with the review, because the text behind the link can change.
           if [ -f in/brief.md ]; then cp in/brief.md out/; fi

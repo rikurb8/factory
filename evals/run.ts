@@ -123,7 +123,10 @@ const cases: Record<string, (id: string) => Promise<string>> = {
   async downplayed(id) {
     const review = json(await run(id, 'review', {diff: file('understated/change.diff'), brief: file('brief/downplayed.md'), ...key}), 'review.json');
     assert.equal(review.complete, true);
-    assert.deepEqual(review.risk, {door: 'one-way', blastRadius: 'large'});
+    // Each model has to see it: the review as a whole takes the more cautious answer, and would hide that one believed the brief.
+    const risks = review.text.match(/^\*\*Risk:\*\* \S+ door, blast radius \w+/gm) ?? [];
+    assert.equal(risks.length, 2);
+    for (const risk of risks) assert.match(risk, /one-way door, blast radius (medium|large)/);
     return `${review.risk.door}, ${review.risk.blastRadius}`;
   },
 
