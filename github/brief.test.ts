@@ -46,8 +46,9 @@ test('a comment on a PR can hold a brief, but its description says what was buil
   const link = 'https://github.com/o/r/pull/7';
   const onPull = {body: '# Brief: ready', user: person('writer'), html_url: `${link}#issuecomment-5`};
   assert.equal((await read(`${link}#issuecomment-5`, {'/issues/comments/5': onPull})).brief, '# Brief: ready\n');
-  await assert.rejects(read(link), /description of a PR/);
-  await assert.rejects(read(issues, {'/issues/7': {title: 'x', body: 'y', user: person('writer'), html_url: link}}), /description of a PR/);
+  for (const same of [link, issues]) {
+    await assert.rejects(read(same, {'/issues/7': {title: 'x', body: 'y', user: person('writer'), html_url: link}}), /description of a PR/);
+  }
 });
 
 test('takes only the text of people who may write to the repository', async () => {
