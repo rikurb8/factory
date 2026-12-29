@@ -5,15 +5,15 @@ import {mkdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {github, type Get} from './gate-facts.ts';
 
-/** `node`: reads an issue or a comment by its id, with its text and who changed it last in one answer. */
+/** `node`: reads an issue or a comment by its id, with its text and everyone who changed it in one answer. */
 export type Source = {get: Get; node: (id: string) => Promise<any>};
 
 const pattern = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/(\d+)(?:#issuecomment-(\d+))?$/;
 const query = `query($id: ID!) { node(id: $id) {
   __typename
-  ... on Comment { body author { login __typename } editor { login } lastEditedAt }
+  ... on Comment { body author { login __typename } lastEditedAt userContentEdits(first: 100) { pageInfo { hasNextPage } nodes { editor { login } } } }
   ... on IssueComment { url }
-  ... on Issue { url title timelineItems(itemTypes: [RENAMED_TITLE_EVENT], last: 1) { nodes { ... on RenamedTitleEvent { actor { login } } } } }
+  ... on Issue { url title timelineItems(itemTypes: [RENAMED_TITLE_EVENT], first: 100) { pageInfo { hasNextPage } nodes { ... on RenamedTitleEvent { actor { login } } } } }
 } }`;
 
 /**
@@ -36,12 +36,16 @@ export async function collectBrief({get, node}: Source, repository: string, link
   const {author} = source;
   const access = author?.__typename === 'User' ? await get(`/collaborators/${encodeURIComponent(author.login)}/permission`) : null;
   if (!['admin', 'write'].includes(access?.permission)) throw new Error('the brief must be written by a person with write access to the repository. Read it, and post it as a comment of your own.');
-  // Moderators of an organization may edit what others wrote, also without write access.
-  const editors = [...(source.lastEditedAt ? [source.editor] : []), ...(source.timelineItems?.nodes ?? []).map(({actor}: any) => actor)];
-  if (editors.some((editor) => editor?.login !== author.login)) throw new Error(`the brief of ${author.login} was edited by someone else. Read it, and post it as a comment of your own.`);
 
   const body = source.body.trim();
-  const text = comment || body.startsWith('# ') ? body : `# ${source.title}\n\n${body}`.trim();
+  const withTitle = !comment && !body.startsWith('# ');
+  // Moderators of an organization may edit what others wrote, also without write access. A later edit by the author can leave
+  // that in, so every edit counts, and a history that can't be seen whole does too.
+  const {lastEditedAt, userContentEdits: edits, timelineItems: renames} = source;
+  const byAuthor = (history: any, field: string) => !history.pageInfo.hasNextPage && history.nodes.every((change: any) => change[field]?.login === author.login);
+  if ((lastEditedAt && !(edits?.nodes.length && byAuthor(edits, 'editor'))) || (withTitle && !byAuthor(renames, 'actor'))) throw new Error(`the brief of ${author.login} was edited by someone else. Read it, and post it as a comment of your own.`);
+
+  const text = withTitle ? `# ${source.title}\n\n${body}`.trim() : body;
   if (!text) throw new Error('the brief is empty');
   const brief = `${text}\n`;
   const fingerprint = createHash('sha256').update(brief).digest('hex').slice(0, 12);
