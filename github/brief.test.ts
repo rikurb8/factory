@@ -5,7 +5,7 @@ import {collectBrief} from './brief.ts';
 const issues = 'https://github.com/o/r/issues/7';
 const comment = `${issues}#issuecomment-5`;
 const person = (login: string) => ({login, __typename: 'User'});
-const history = (nodes: any[], hasNextPage = false) => ({pageInfo: {hasNextPage}, nodes});
+const history = (nodes: any[]) => ({nodes});
 const anIssue = {__typename: 'Issue', url: issues, title: 'Totals', body: 'Return `null`.', author: person('writer'), lastEditedAt: null, userContentEdits: null, timelineItems: history([])};
 const aComment = {__typename: 'IssueComment', url: comment, body: '# Brief: ready', author: person('writer'), lastEditedAt: null, userContentEdits: null};
 
@@ -55,22 +55,22 @@ test('takes only the text of people who may write to the repository', async () =
 });
 
 test('takes no text that someone else edited, because a moderator needs no write access for that', async () => {
-  const edited = (editors: any[], more = false) => ({lastEditedAt: '2026-01-02T03:04:05Z', userContentEdits: history(editors.map((editor) => ({editor})), more)});
+  const edited = (editors: any[]) => ({lastEditedAt: '2026-01-02T03:04:05Z', userContentEdits: history(editors.map((editor) => ({editor})))});
   const [writer, reader] = [person('writer'), person('reader')];
   for (const link of [issues, comment]) {
     await read(link, edited([writer, writer]));
     // Also before the last edit. `null`: an account that is gone.
     for (const editors of [[reader], [writer, reader, writer], [person('other')], [null]]) await assert.rejects(read(link, edited(editors)), /edited by someone else/);
-    // A history that can't be seen whole.
-    for (const changes of [edited([writer], true), edited([]), {...edited([]), userContentEdits: null}]) await assert.rejects(read(link, changes), /edited by someone else/);
+    // A history that can't be seen whole: GitHub keeps 100 edits.
+    for (const changes of [edited(Array(100).fill(writer)), edited([]), {...edited([]), userContentEdits: null}]) await assert.rejects(read(link, changes), /edited by someone else/);
   }
 });
 
 test('a title that someone else changed counts only if the brief has it', async () => {
-  const renamed = (actors: any[], more = false) => ({timelineItems: history(actors.map((actor) => ({actor})), more)});
+  const renamed = (actors: any[]) => ({timelineItems: history(actors.map((actor) => ({actor})))});
   const [writer, reader] = [person('writer'), person('reader')];
   await read(issues, renamed([writer]));
-  for (const changes of [renamed([reader, writer]), renamed([null]), renamed([writer], true)]) {
+  for (const changes of [renamed([reader, writer]), renamed([null]), renamed(Array(100).fill(writer))]) {
     await assert.rejects(read(issues, changes), /edited by someone else/);
     assert.equal((await read(issues, {...changes, body: '# Brief'})).brief, '# Brief\n');
   }

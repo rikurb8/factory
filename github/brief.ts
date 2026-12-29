@@ -11,9 +11,9 @@ export type Source = {get: Get; node: (id: string) => Promise<any>};
 const pattern = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/(\d+)(?:#issuecomment-(\d+))?$/;
 const query = `query($id: ID!) { node(id: $id) {
   __typename
-  ... on Comment { body author { login __typename } lastEditedAt userContentEdits(first: 100) { pageInfo { hasNextPage } nodes { editor { login } } } }
+  ... on Comment { body author { login __typename } lastEditedAt userContentEdits(first: 100) { nodes { editor { login } } } }
   ... on IssueComment { url }
-  ... on Issue { url title timelineItems(itemTypes: [RENAMED_TITLE_EVENT], first: 100) { pageInfo { hasNextPage } nodes { ... on RenamedTitleEvent { actor { login } } } } }
+  ... on Issue { url title timelineItems(itemTypes: [RENAMED_TITLE_EVENT], first: 100) { nodes { ... on RenamedTitleEvent { actor { login } } } } }
 } }`;
 
 /**
@@ -40,9 +40,9 @@ export async function collectBrief({get, node}: Source, repository: string, link
   const body = source.body.trim();
   const withTitle = !comment && !body.startsWith('# ');
   // Moderators of an organization may edit what others wrote, also without write access. A later edit by the author can leave
-  // that in, so every edit counts, and a history that can't be seen whole does too.
+  // that in, so every edit counts. GitHub keeps and gives at most 100, and with that many some can be missing.
   const {lastEditedAt, userContentEdits: edits, timelineItems: renames} = source;
-  const byAuthor = (history: any, field: string) => !history.pageInfo.hasNextPage && history.nodes.every((change: any) => change[field]?.login === author.login);
+  const byAuthor = (history: any, field: string) => history.nodes.length < 100 && history.nodes.every((change: any) => change[field]?.login === author.login);
   if ((lastEditedAt && !(edits?.nodes.length && byAuthor(edits, 'editor'))) || (withTitle && !byAuthor(renames, 'actor'))) throw new Error(`the brief of ${author.login} was edited by someone else. Read it, and post it as a comment of your own.`);
 
   const text = withTitle ? `# ${source.title}\n\n${body}`.trim() : body;
