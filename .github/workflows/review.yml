@@ -85,7 +85,9 @@ jobs:
           brief=()
           if [ -f in/brief.md ]; then brief=(--brief in/brief.md); fi
           dagger api call -m "$MODULE" run --diff change.diff --discussion discussion.txt "${brief[@]}" --api-key env://OPENCODE_API_KEY -o out --progress=report
-          { echo; cat in/note.md; } >> out/review.md
+          # Below the heading: what a model wrote can be cut off in the middle, and then hide what comes after it.
+          { head -n 2 out/review.md; cat in/note.md; echo; tail -n +3 out/review.md; } > review.md
+          mv review.md out/review.md
           # Kept with the review, because the text behind the link can change.
           if [ -f in/brief.md ]; then cp in/brief.md out/; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

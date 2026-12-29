@@ -6,12 +6,11 @@ import type {Get} from './gate-facts.ts';
 const issues = 'https://github.com/o/r/issues/7';
 const comment = `${issues}#issuecomment-5`;
 const person = (login: string) => ({login, type: 'User'});
-const at = '2026-01-02T03:04:05Z';
 
 function fake(changes: Record<string, any> = {}): Get {
   const answers: Record<string, any> = {
-    '/issues/7': {title: 'Totals', body: 'Return `null`.', user: person('writer'), updated_at: at},
-    '/issues/comments/5': {body: '# Brief: ready', user: person('writer'), updated_at: at, issue_url: 'https://api.github.com/repos/o/r/issues/7'},
+    '/issues/7': {title: 'Totals', body: 'Return `null`.', user: person('writer'), html_url: issues},
+    '/issues/comments/5': {body: '# Brief: ready', user: person('writer'), html_url: comment},
     '/collaborators/writer/permission': {permission: 'write'},
     '/collaborators/reader/permission': {permission: 'read'},
     ...changes,
@@ -32,28 +31,29 @@ test('reads a comment, and says which text it was', async () => {
   assert.ok(note.includes(`(${comment})`));
   assert.match(note, /writer/);
   assert.match(note, /`[0-9a-f]{12}`/);
-  const edited = await read(comment, {'/issues/comments/5': {body: '# Brief: other', user: person('writer'), issue_url: 'x/issues/7'}});
+  const edited = await read(comment, {'/issues/comments/5': {body: '# Brief: other', user: person('writer'), html_url: comment}});
   assert.notEqual(edited.note, note);
 });
 
 test('reads an issue with its title, unless the text has a heading of its own', async () => {
   assert.equal((await read(issues)).brief, '# Totals\n\nReturn `null`.\n');
-  const issue = {title: 'Totals', user: person('writer')};
+  const issue = {title: 'Totals', user: person('writer'), html_url: issues};
   assert.equal((await read(issues, {'/issues/7': {...issue, body: '# No brief\r\n\r\nStopped.'}})).brief, '# No brief\n\nStopped.\n');
   assert.equal((await read(issues, {'/issues/7': {...issue, body: null}})).brief, '# Totals\n');
 });
 
 test('a comment on a PR can hold a brief, but its description says what was built', async () => {
   const link = 'https://github.com/o/r/pull/7';
-  assert.equal((await read(`${link}#issuecomment-5`)).brief, '# Brief: ready\n');
+  const onPull = {body: '# Brief: ready', user: person('writer'), html_url: `${link}#issuecomment-5`};
+  assert.equal((await read(`${link}#issuecomment-5`, {'/issues/comments/5': onPull})).brief, '# Brief: ready\n');
   await assert.rejects(read(link), /description of a PR/);
-  await assert.rejects(read(issues, {'/issues/7': {title: 'x', body: 'y', user: person('writer'), pull_request: {}}}), /description of a PR/);
+  await assert.rejects(read(issues, {'/issues/7': {title: 'x', body: 'y', user: person('writer'), html_url: link}}), /description of a PR/);
 });
 
 test('takes only the text of people who may write to the repository', async () => {
   for (const user of [person('reader'), person('stranger'), {login: 'writer', type: 'Bot'}, null]) {
-    await assert.rejects(read(issues, {'/issues/7': {title: 'x', body: 'y', user}}), /write access/);
-    await assert.rejects(read(comment, {'/issues/comments/5': {body: 'y', user, issue_url: 'x/issues/7'}}), /write access/);
+    await assert.rejects(read(issues, {'/issues/7': {title: 'x', body: 'y', user, html_url: issues}}), /write access/);
+    await assert.rejects(read(comment, {'/issues/comments/5': {body: 'y', user, html_url: comment}}), /write access/);
   }
 });
 
@@ -63,7 +63,14 @@ test('a link to something else is an error, and never a review without a brief',
   }
   await assert.rejects(read('https://github.com/o/r/issues/8'), /not found/);
   await assert.rejects(read('https://github.com/o/r/issues/8#issuecomment-5'), /not found/);
-  await assert.rejects(read(comment, {'/issues/comments/5': {body: ' ', user: person('writer'), issue_url: 'x/issues/7'}}), /empty/);
+  await assert.rejects(read(comment, {'/issues/comments/5': {body: ' ', user: person('writer'), html_url: comment}}), /empty/);
+});
+
+test('GitHub answers with another issue if this one was moved, and that does not count', async () => {
+  for (const html_url of ['https://github.com/o/other/issues/7', 'https://github.com/o/r/issues/9']) {
+    await assert.rejects(read(issues, {'/issues/7': {title: 'x', body: 'y', user: person('writer'), html_url}}), /not found/);
+    await assert.rejects(read(comment, {'/issues/comments/5': {body: 'y', user: person('writer'), html_url: `${html_url}#issuecomment-5`}}), /not found/);
+  }
 });
 
 test('the case of the repository does not matter', async () => {

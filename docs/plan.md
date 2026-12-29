@@ -35,8 +35,8 @@ Turn what goes wrong into cases in `evals/`.
 ## Later
 
 - **Fix:** no module of its own. It is `implement` with a review as the task and the earlier session.
-- **Answers in an issue** instead of files, as part of hooking up. `align` could then post its brief there too. A bot's brief
-  doesn't count for `review.yml`, so a person has to accept it in some way.
+- **Answers in an issue** instead of files, as part of hooking up. `align` could then post its brief there too. What a
+  GitHub bot writes doesn't count for `review.yml`, so a person has to accept it in some way.
 - **Proof on pull requests:** a workflow that runs `verify` with `tests` on a PR, so that `gate.yml` can pass its result on.
   It has to be as hard to forge as a review is now.
 - **Hooking up:** `gate.yml` posts a verdict on a PR when a person starts it. Open: what starts a run, how many rounds of

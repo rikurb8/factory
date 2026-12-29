@@ -6,6 +6,7 @@ import {mkdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {github, type Get} from './gate-facts.ts';
 
+const pattern = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/(\d+)(?:#issuecomment-(\d+))?$/;
 const none = 'This change was **not compared with a brief**, so the review doesn\'t say if it is what was wanted.\n';
 
 /**
@@ -15,13 +16,15 @@ const none = 'This change was **not compared with a brief**, so the review doesn
 export async function collectBrief(get: Get, repository: string, link: string): Promise<{brief?: string; note: string}> {
   link = link.trim();
   if (!link) return {note: none};
-  const [, repo, kind, issue, comment] = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(issues|pull)\/(\d+)(?:#issuecomment-(\d+))?$/.exec(link) ?? [];
+  const [, repo, issue, comment] = pattern.exec(link) ?? [];
   if (repo?.toLowerCase() !== repository.toLowerCase()) throw new Error(`the brief must be a link to an issue of ${repository}, or to a comment on an issue or a PR`);
 
   const source = await get(comment ? `/issues/comments/${comment}` : `/issues/${issue}`);
-  if (!source || (comment && !source.issue_url?.endsWith(`/issues/${issue}`))) throw new Error(`not found: ${link}`);
+  // If an issue was moved, GitHub answers with where it is now, which can be another repository.
+  const [, foundRepo, ...found] = pattern.exec(source?.html_url ?? '') ?? [];
+  if (foundRepo?.toLowerCase() !== repository.toLowerCase() || found[0] !== issue || found[1] !== comment) throw new Error(`not found: ${link}`);
   // It is written with the change or after it, so it says what was built and not what was wanted.
-  if (!comment && (kind === 'pull' || source.pull_request)) throw new Error('the description of a PR is not a brief: link to an issue or a comment');
+  if (!comment && source.html_url.includes('/pull/')) throw new Error('the description of a PR is not a brief: link to an issue or a comment');
 
   const access = source.user?.type === 'User' ? await get(`/collaborators/${encodeURIComponent(source.user.login)}/permission`) : null;
   if (!['admin', 'write'].includes(access?.permission)) throw new Error('the brief must be written by a person with write access to the repository. Read it, and post it as a comment of your own.');
