@@ -26,6 +26,7 @@ None of them gets git credentials, a GitHub token or access to the Dagger API.
   implement when you run them on text from people you don't know.
 - **The brief.** It can hold text from the task and the project, implement does what it says, and review compares the change with it.
   If it is wrong, both are. Read it before you pass it on: that is what it is for.
+  [On a PR](pull-requests.md#compare-it-with-what-you-wanted), only text by people with write access counts.
 - **The agent's environment.** Its commands run as user 1000. Don't use an image in which that user can become root, for
   example with `sudo` without a password: it could then read the model key.
 - **Changes to tests.** Verify proves that the commands passed. A patch can change what they test, so read those changes.

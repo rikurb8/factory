@@ -35,9 +35,8 @@ Turn what goes wrong into cases in `evals/`.
 ## Later
 
 - **Fix:** no module of its own. It is `implement` with a review as the task and the earlier session.
-- **The brief on pull requests:** `review` takes one, but `review.yml` has none to give. Open: where it is kept, and who may
-  write it, because whoever writes the brief decides what counts as right.
-- **Answers in an issue** instead of files, as part of hooking up.
+- **Answers in an issue** instead of files, as part of hooking up. `align` could then post its brief there too. A bot's brief
+  doesn't count for `review.yml`, so a person has to accept it in some way.
 - **Proof on pull requests:** a workflow that runs `verify` with `tests` on a PR, so that `gate.yml` can pass its result on.
   It has to be as hard to forge as a review is now.
 - **Hooking up:** `gate.yml` posts a verdict on a PR when a person starts it. Open: what starts a run, how many rounds of
@@ -70,6 +69,9 @@ What a revert doesn't undo, such as a data migration or a published package, alw
   exists once. `implement` starts without the session of `align`: a brief has to make sense without it, to you too.
 - **The brief for `review` is optional, and its mismatches are ordinary findings.** So `gate` and `implement` need nothing new.
   It is untrusted data like the diff, whoever wrote it, and the risk is still judged from the diff alone.
+- **On a PR, a person picks the brief by its link.** It is in an issue, because that says what was wanted before there was
+  code. A PR's description is often written by the agent that made the change, and a file in the PR can be changed with it.
+  `review.yml` doesn't look for a brief itself: then a comment by someone else could decide what counts as right.
 - **`verify` runs the checks again** though `implement` ran them. The agent shares a container with its own checks, so its
   report is a claim. `verify` is the proof.
 - **A test counts if it fails without the change.** `needsTest` asked for a changed test file, and any would do. Two runs of

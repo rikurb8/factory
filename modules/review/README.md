@@ -84,4 +84,5 @@ jobs:
 
 The commit pins the workflow and the module together. PRs from forks get no secrets, so they are not reviewed.
 
-The workflow passes no brief yet.
+To compare a PR with what you wanted, start the workflow by hand with a link to the brief:
+[On pull requests](../../docs/pull-requests.md#compare-it-with-what-you-wanted).

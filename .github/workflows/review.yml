@@ -8,6 +8,10 @@ on:
         description: The number of the PR to review
         type: number
         required: true
+      brief:
+        description: What the PR is for. A link to an issue, or to a comment on an issue or a PR
+        type: string
+        default: ''
     secrets:
       OPENCODE_API_KEY:
         required: true
@@ -17,6 +21,10 @@ on:
         description: The number of the PR to review
         type: number
         required: true
+      brief:
+        description: What the PR is for. A link to an issue, or to a comment on an issue or a PR
+        type: string
+        default: ''
 permissions: {}
 jobs:
   # Holds the model key and reads untrusted text, so it can't write anything.
@@ -30,6 +38,13 @@ jobs:
     outputs:
       artifact: ${{ steps.change.outputs.artifact }}
     steps:
+      # The factory at the commit of this workflow file, so a project that pins the workflow pins the script and the module.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: factory
+          persist-credentials: false
       - uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
         with:
           version: v1.0.0
@@ -52,12 +67,27 @@ jobs:
             "Description:\n\(.body)",
             (.comments[] | "@\(.author.login) commented:\n\(.body)"),
             (.reviews[] | select(.body != "") | "@\(.author.login) reviewed (\(.state)):\n\(.body)")' > discussion.txt
+      - name: Get the brief
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRIEF: ${{ inputs.brief }}
+        run: |
+          mkdir in
+          docker run --rm --user "$(id -u)" -v "$PWD/factory:/factory:ro" -v "$PWD/in:/in" -e GH_TOKEN \
+            node:26-bookworm-slim node /factory/github/brief.ts "$GH_REPO" "$BRIEF" /in
       - name: Review
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           # The module at the commit of this workflow file, so a project that pins the workflow pins both.
           MODULE: github.com/${{ job.workflow_repository }}/modules/review@${{ job.workflow_sha }}
-        run: dagger api call -m "$MODULE" run --diff change.diff --discussion discussion.txt --api-key env://OPENCODE_API_KEY -o out --progress=report
+        run: |
+          brief=()
+          if [ -f in/brief.md ]; then brief=(--brief in/brief.md); fi
+          dagger api call -m "$MODULE" run --diff change.diff --discussion discussion.txt "${brief[@]}" --api-key env://OPENCODE_API_KEY -o out --progress=report
+          { echo; cat in/note.md; } >> out/review.md
+          # Kept with the review, because the text behind the link can change.
+          if [ -f in/brief.md ]; then cp in/brief.md out/; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.change.outputs.artifact }}

@@ -8,7 +8,7 @@ How to work on Factory itself.
 | --- | --- |
 | `modules/` | The modules other projects use. `main.dang` connects containers, and `src/` holds the logic and its tests. |
 | `climb/` | The script that runs modules in rounds |
-| `github/` | Collects the facts about a PR for the gate |
+| `github/` | Reads from GitHub what the modules need: the facts for the gate, the brief for the review |
 | `.github/workflows/` | Review and gate on PRs, CI, and the deploy of this site |
 | `evals/` | Cases with a known answer, for real models |
 | `docs/`, `site/` | These pages, and what turns them into a site |

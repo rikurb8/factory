@@ -26,10 +26,13 @@ that reads the change can't write to GitHub, and the one that writes only posts 
          pr:
            type: number
            required: true
+         brief:
+           type: string
    # in the job:
    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft }}
    with:
      pr: ${{ inputs.pr || github.event.pull_request.number }}
+     brief: ${{ inputs.brief }}
    ```
 
 4. **Write your rules** in `.github/gate-rules.json` on the default branch. Start strict:
@@ -59,6 +62,38 @@ gh workflow run gate.yml -f pr=12     # when the review and the checks are done,
 ```
 
 After a new commit, run both again: a review and an approval count only for the commit they saw.
+
+## Compare it with what you wanted
+
+A review sees the diff, so it can't know that good code does the wrong thing. Give it a brief, and it also reports what is
+missing, what is different and what nobody asked for:
+
+```sh
+gh workflow run review.yml -f pr=12 -f brief=https://github.com/you/project/issues/7
+```
+
+1. **Write down what you want in an issue**, before the change exists. For a small task, the issue itself is the brief.
+2. **If you use [align](../modules/align/README.md)**, read its `brief.md`, correct it, and post it on the issue:
+   `gh issue comment 7 --body-file /tmp/brief/brief.md`. It prints the link to the comment.
+3. **Start the review with the link** to the issue or the comment. By choosing it, you say that this is what you want.
+
+The review comment ends with a link to the brief, who wrote it, and a fingerprint of its text. If the brief is edited
+later, the next review shows another fingerprint. The text that was used is in the files of the run, as `brief.md`, for 7
+days.
+
+What the workflow accepts, because whoever writes the brief decides what counts as right:
+
+- An issue, or a comment on an issue or a PR, in the same repository. From an issue it takes the title and the text, and
+  not the comments.
+- Only text by a person with write access. If someone else wrote it, read it and post it as a comment of your own.
+- Not the description of a PR: it says what was built, not what was wanted. The models get it anyway, as discussion.
+
+If it can't use the link, the run fails and posts nothing. Without a link you get a review as before, and its comment says
+that the change was not compared with a brief. That is always so for the review that starts when a PR is opened: nobody has
+picked a brief yet.
+
+A mismatch is a finding like any other, so the [gate](../modules/gate/README.md) needs no new rule. It doesn't know if a
+review had a brief.
 
 ## If the verdict surprises you
 
