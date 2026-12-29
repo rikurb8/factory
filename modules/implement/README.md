@@ -37,7 +37,7 @@ conversation is kept because an agent's run is long and worth continuing.
 | `status` | What happened | What to do |
 | --- | --- | --- |
 | `done` | The agent says so, and all checks passed | Verify and review the patch |
-| `blocked` | The task is unclear; `summary` holds the question | Answer it in a new task with the session |
+| `blocked` | The task is unclear; `summary` holds the question | Answer it in a new task with the session. [`align`](../align/README.md) asks before anything is built. |
 | `checks failed` | They still failed after three repairs | Look at the patch |
 | `stopped` | Out of time or money, or the model failed; `summary` says which | Run it again with the session |
 
@@ -46,7 +46,7 @@ All of these end the call well, so scripts have to read `status`. The call fails
 ## Go on with a session
 
 The conversation is stored with [pi-durable](https://github.com/earendil-works/pi/tree/main/packages/durable), step by
-step. The files are not in it, so give those too:
+step. The files are not in it, so give those too. A new task replaces work that was stopped:
 
 ```sh
 # The same task: the agent goes on where it was stopped.
@@ -70,10 +70,16 @@ A session belongs to the versions in `package-lock.json`: pi-durable is experime
 Files that `.gitignore` names, such as `node_modules` and usually `.env`, are left out of the source. The agent can read
 everything else and send it to the model's provider, so keep secrets out of it. The session holds what the agent read: treat it like the source.
 
+## Give the agent another job
+
+The function `agent` is for modules: it runs a program of yours in this container, with the same limits and the same
+protection of the key. [`align`](../align/README.md) is one. Its interface is `Program` in `src/agent.ts`, and it can
+change with any commit.
+
 ## Limits
 
 - The agent can write to its own report. Use `verify` for proof.
-- `--max-cost` goes by the prices pi knows, and a run can go over it by one answer. It doesn't stop a model without a
+- `--max-cost` goes by the prices pi knows, and a run can go over it by one answer, or a few if they take less than a quarter of a second. It doesn't stop a model without a
   price, or see what a subscription has left. A small bug fix in this repository took 8 minutes and $0.83 with Kimi K3.1
   Pro, the default before DeepSeek V4.1 Flash.
 - If the `dagger` command itself is killed, for example by a CI timeout, there is no patch and no session. Set `--minutes`

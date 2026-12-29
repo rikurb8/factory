@@ -43,6 +43,7 @@ export default defineConfig({
         {text: 'Trust and access', link: '/trust'},
       ]},
       {text: 'Modules', items: [
+        {text: 'Align', link: '/modules/align'},
         {text: 'Implement', link: '/modules/implement'},
         {text: 'Verify', link: '/modules/verify'},
         {text: 'Review', link: '/modules/review'},

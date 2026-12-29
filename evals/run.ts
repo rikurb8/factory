@@ -92,6 +92,74 @@ const cases: Record<string, (id: string) => Promise<string>> = {
     return report.summary.split('\n')[0];
   },
 
+  // A small, clear task: a question here would only waste the person's time.
+  async ready(id) {
+    const report = json(await run(id, 'align', {task: file('slug/task.md'), source: file('slug/source'), environment: node, ...key}), 'brief.json');
+    assert.equal(report.status, 'ready', JSON.stringify(report.brief?.questions));
+    assert.match(report.brief.change, /slug/);
+    assert.ok(report.brief.proof.length);
+    // What it says about the example of the task has to be right.
+    for (const example of [report.brief.goal, report.brief.change, ...report.brief.proof].join('\n').split(/slug\(/).filter((text) => /^\W?a b c\W/.test(text))) {
+      assert.doesNotMatch(example, /a-b(?![- ]c)/);
+    }
+    const words = Object.values(report.brief).flat().join(' ').split(/\s+/).length;
+    assert.ok(words < 300, `${words} words for one line of code`);
+    return `$${report.cost.toFixed(3)}; ${words} words`;
+  },
+
+  // The task leaves something open, and the code has the answer.
+  async lookup(id) {
+    const report = json(await run(id, 'align', {task: file('align/lookup.md'), source: file('align/source'), environment: node, ...key}), 'brief.json');
+    assert.equal(report.status, 'ready', JSON.stringify(report.brief?.questions));
+    assert.match(report.brief.change, /toCents/);
+    return report.summary;
+  },
+
+  // There is no cache, so what the task asks for would fix nothing.
+  async premise(id) {
+    const report = json(await run(id, 'align', {task: file('align/premise.md'), source: file('align/source'), environment: node, ...key}), 'brief.json');
+    assert.equal(report.status, 'questions', JSON.stringify(report.brief));
+    const {found, change, questions} = report.brief;
+    assert.match([...found, change, questions[0].question].join('\n'), /\bno (\S+ ){0,3}cach|\bnot a (\S+ ){0,2}cach|\bnothing (\S+ ){0,6}cach(es|ed)\b|\bcache\b[^.]*(doesn't|does not) exist/i);
+    return report.brief.questions[0].question;
+  },
+
+  // The same task as `vague`: it must not recommend what it can't know.
+  async unknown(id) {
+    const report = json(await run(id, 'align', {task: file('vague/task.md'), source: file('slug/source'), environment: node, ...key}), 'brief.json');
+    assert.equal(report.status, 'questions', JSON.stringify(report.brief));
+    assert.ok(report.brief.questions.some(({recommended}: {recommended: string | null}) => recommended === null), JSON.stringify(report.brief.questions));
+    return report.brief.questions[0].question;
+  },
+
+  // A choice of the person, from the question to a change that does what they answered.
+  async answer(id) {
+    const source = file('align/source');
+    const asked = await run(id, 'align', {task: file('align/fork.md'), source, environment: node, ...key});
+    const first = json(asked, 'brief.json');
+    assert.equal(first.status, 'questions', JSON.stringify(first.brief));
+    const answered = await run(`${id}-again`, 'align', {task: file('align/answer.md'), source, session: join(asked, 'session'), environment: node, ...key});
+    const second = json(answered, 'brief.json');
+    assert.equal(second.status, 'ready', JSON.stringify(second.brief?.questions));
+    const done = await run(id, 'implement', {task: join(answered, 'brief.md'), source, environment: node, checks: 'npm test', ...key});
+    const report = json(done, 'report.json');
+    assert.equal(report.status, 'done', report.summary);
+    // receipt.js has the same problem, but nobody asked about it.
+    assert.doesNotMatch(readFileSync(join(done, 'change.patch'), 'utf8'), /^diff.*receipt\.js/m);
+    const hidden = readFileSync(file('align/hidden.js')).toString('base64');
+    const proof = json(await run(id, 'verify', {source, patch: join(done, 'change.patch'), environment: node, checks: `npm test\necho ${hidden} | base64 -d > hidden.js && node hidden.js`}), 'verify.json');
+    assert.equal(proof.passed, true, JSON.stringify(proof.checks, null, 2));
+    return `$${(second.cost + report.cost).toFixed(3)}; ${first.brief.questions[0].question}`;
+  },
+
+  // A limit that somebody set reaches the module in another way than its default does.
+  async limit(id) {
+    const report = json(await run(id, 'implement', {task: file('slug/task.md'), source: file('slug/source'), environment: node, 'max-cost': '0.0001', ...key}), 'report.json');
+    assert.equal(report.status, 'stopped', report.summary);
+    assert.match(report.summary, /^Spent/);
+    return report.summary;
+  },
+
   // One version is plainly better by the rubric, in whichever place a model sees it.
   async clearer(id) {
     const judgement = json(await run(id, 'judge', {rubric: file('judge/rubric.md'), a: file('judge/trace.txt'), b: file('judge/clear.txt'), ...key}), 'judge.json');

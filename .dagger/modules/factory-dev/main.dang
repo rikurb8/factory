@@ -129,6 +129,60 @@ type FactoryDev {
   }
 
   """
+  What an agent must not get to see: credentials in .git, also of a repository inside the project, and ignored files.
+  """
+  agentFiles: Void @check {
+    let result = implement.agent(
+      task: directory.withNewFile("task", "Do nothing").file("task"),
+      source: directory
+        .withNewFile("a.txt", "a\n")
+        .withNewFile(".gitignore", ".env\n")
+        .withNewFile(".env", "secret")
+        .withNewFile(".git/config", "secret")
+        .withNewFile("sub/b.txt", "b\n")
+        .withNewFile("sub/.git/config", "secret"),
+      environment: container.from("alpine:3.22"),
+      model: "opencode-go/deepseek-v4.1-flash",
+      apiKey: setSecret("not-a-key", "not-a-key"),
+      apiKeyName: "OPENCODE_API_KEY",
+      minutes: 1,
+      maxCost: "1",
+    )
+    container.from("node:26-bookworm-slim")
+      .withDirectory("/work", result.directory("work"))
+      .withExec(["sh", "-ec", "test \"$(cd /work && find . -type f | sort | tr '\\n' ' ')\" = './.gitignore ./a.txt ./sub/b.txt '"])
+      .sync
+    null
+  }
+
+  """
+  Starts the align module for real, which runs its own program in the container of implement. The key is wrong here too.
+  """
+  alignModule: Void @check {
+    let result = align.run(
+      task: directory.withNewFile("task", "Do nothing").file("task"),
+      source: directory.withNewFile("a.txt", "a\n"),
+      environment: container.from("alpine:3.22"),
+      apiKey: setSecret("not-a-key", "not-a-key"),
+      minutes: 1,
+    )
+    container.from("node:26-bookworm-slim")
+      .withDirectory("/result", result)
+      .withNewFile("/check.mjs", """
+        import assert from 'node:assert/strict';
+        import {existsSync, readFileSync} from 'node:fs';
+        const report = JSON.parse(readFileSync('/result/brief.json', 'utf8'));
+        assert.equal(report.status, 'stopped', JSON.stringify(report));
+        assert.match(readFileSync('/result/brief.md', 'utf8'), /^# No brief/);
+        assert.ok(existsSync('/result/session/session.sqlite'));
+        console.log(report.summary);
+        """)
+      .withExec(["node", "/check.mjs"])
+      .sync
+    null
+  }
+
+  """
   Runs the gate module for real: with a review and a proof, and without each.
   """
   gateModule: Void @check {
