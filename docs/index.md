@@ -17,7 +17,7 @@ Factory splits that into separate questions, and lets something else answer each
 | [Align](../modules/align/README.md) | Is this what you mean? | An agent writes it down, and you correct it |
 | [Implement](../modules/implement/README.md) | Can an agent make this change? | An agent with the project's tools |
 | [Verify](../modules/verify/README.md) | Does it work? | Your checks, in a clean container |
-| [Review](../modules/review/README.md) | Is it good? | Two models that see only the diff and the discussion |
+| [Review](../modules/review/README.md) | Is it good? | Two models that see only the diff, the discussion and the brief |
 | [Gate](../modules/gate/README.md) | May it be merged? | Fixed rules that your project writes |
 | [Judge](../modules/judge/README.md) | Which of two versions is better? | Models that compare them by your rubric |
 

@@ -11,6 +11,9 @@ dagger api call -m github.com/rikurb8/factory/modules/review run \
   --diff /tmp/diff --api-key env://OPENCODE_API_KEY -o /tmp/review
 ```
 
+`--brief <file>` says what the change is for: `brief.md` of [`align`](../align/README.md), or the task in your own words.
+Then the review also says where the change does something else, leaves something out, or does more than was asked.
+
 `--discussion <file>` adds what was said about the change, and `--models` picks other
 [pi](https://github.com/earendil-works/pi) models. With another provider, name the variable pi reads its key from in
 `--api-key-name`. If one model fails, `complete` is `false` in `review.json`; if all fail, so does the call.
@@ -18,7 +21,7 @@ dagger api call -m github.com/rikurb8/factory/modules/review run \
 ## Why
 
 Checks find what someone thought of testing. A review finds the rest: a hole in the security, a case nobody handled, a
-change that does more than it says.
+change that does more than it says. With a brief, it also finds good code that does the wrong thing.
 
 - **Two models**, because they miss different things. The most cautious answer counts.
 - **No tools**, because a diff is untrusted text. Without tools it can't make a model read or run anything.
@@ -30,7 +33,7 @@ change that does more than it says.
 
 | Field | Meaning |
 | --- | --- |
-| `complete` | Every model answered and saw the whole diff. If `false`, a person should look. |
+| `complete` | Every model answered and saw the whole diff and brief. If `false`, a person should look. |
 | `verdict` | `correct` or `needs attention` |
 | `proposal` | `action` (`merge`, `request changes` or `close`) and `why`: the most cautious one of the models |
 | `risk` | `door` (`two-way` or `one-way`) and `blastRadius` (`none`, `small`, `medium` or `large`): the most cautious answers of the models. Missing if one of them gave none. |
@@ -38,16 +41,21 @@ change that does more than it says.
 | `text` | The full reviews |
 
 The [gate](../gate/README.md#risk) says what the words for risk mean. The models judge it from the diff, not from what the
-author says.
+author or the brief says.
 
 `review.md` says the same for people and fits in a GitHub comment.
 
 ## Limits
 
-- The models see the diff and the discussion, not the rest of the project.
+- The models see the diff, the discussion and the brief, not the rest of the project.
 - Only the first 200,000 characters of a diff are reviewed. Then `complete` is `false`.
+  The same goes for a brief over 80,000.
+- A review goes by the brief it gets. If the brief is wrong, a change that follows it can look right.
+- It can report something as missing that the project already does, because the models can't see it. A brief that says so
+  plainly helps.
+- Without a brief it can't know what you wanted, and doesn't say so.
 - Two models can report the same problem twice.
-- Text in a diff can still try to talk a model into a good review. It can't do more than that, because the models have no
+- Text in a diff or a brief can still try to talk a model into a good review. It can't do more than that, because the models have no
   tools. Don't merge on a review alone.
 
 ## On pull requests
@@ -74,3 +82,5 @@ jobs:
 ```
 
 The commit pins the workflow and the module together. PRs from forks get no secrets, so they are not reviewed.
+
+The workflow passes no brief yet.

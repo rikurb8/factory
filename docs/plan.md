@@ -35,7 +35,8 @@ Turn what goes wrong into cases in `evals/`.
 ## Later
 
 - **Fix:** no module of its own. It is `implement` with a review as the task and the earlier session.
-- **The brief for `review`:** it doesn't know what the change is for, so it can't say that good code does the wrong thing.
+- **The brief on pull requests:** `review` takes one, but `review.yml` has none to give. Open: where it is kept, and who may
+  write it, because whoever writes the brief decides what counts as right.
 - **Answers in an issue** instead of files, as part of hooking up.
 - **Proof on pull requests:** a workflow that runs `verify` with `tests` on a PR, so that `gate.yml` can pass its result on.
   It has to be as hard to forge as a review is now.
@@ -67,6 +68,8 @@ What a revert doesn't undo, such as a data migration or a published package, alw
   the code can answer, and ask a person only what is theirs to decide.
 - **`align` runs in `implement`'s container**, through its function `agent`, so the code that keeps the key from an agent
   exists once. `implement` starts without the session of `align`: a brief has to make sense without it, to you too.
+- **The brief for `review` is optional, and its mismatches are ordinary findings.** So `gate` and `implement` need nothing new.
+  It is untrusted data like the diff, whoever wrote it, and the risk is still judged from the diff alone.
 - **`verify` runs the checks again** though `implement` ran them. The agent shares a container with its own checks, so its
   report is a claim. `verify` is the proof.
 - **A test counts if it fails without the change.** `needsTest` asked for a changed test file, and any would do. Two runs of
