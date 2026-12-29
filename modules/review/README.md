@@ -13,6 +13,7 @@ dagger api call -m github.com/rikurb8/factory/modules/review run \
 
 `--brief <file>` says what the change is for: `brief.md` of [`align`](../align/README.md), or the task in your own words.
 Then the review also says where the change does something else, leaves something out, or does more than was asked.
+If the file is empty or `align` was stopped before it had a brief, the call fails.
 
 `--discussion <file>` adds what was said about the change, and `--models` picks other
 [pi](https://github.com/earendil-works/pi) models. With another provider, name the variable pi reads its key from in
@@ -49,7 +50,7 @@ author or the brief says.
 
 - The models see the diff, the discussion and the brief, not the rest of the project.
 - Only the first 200,000 characters of a diff are reviewed. Then `complete` is `false`.
-  The same goes for a brief over 80,000.
+  The same goes for a brief over 80,000, or one that `align` had to cut off.
 - A review goes by the brief it gets. If the brief is wrong, a change that follows it can look right.
 - It can report something as missing that the project already does, because the models can't see it. A brief that says so
   plainly helps.

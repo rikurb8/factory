@@ -3,7 +3,7 @@
 Factory is a set of building blocks that take a change from an issue to a merge with coding agents. Each block does one
 job in [Dagger](https://dagger.io), so it runs the same on your laptop, in GitHub Actions and in other tools.
 
-![Align can turn a task into a brief, and a person corrects it. The task or the brief goes to implement, which gives a patch. Verify and review read the patch. Gate weighs what they found and gives a verdict for a person. Findings of review can go back to implement as a new task.](flow.svg)
+![Align can turn a task into a brief, and a person corrects it. The task or the brief goes to implement, which gives a patch. Verify and review read the patch, and review also the brief. Gate weighs what they found and gives a verdict for a person. Findings of review can go back to implement as a new task.](flow.svg)
 
 ## Why
 
