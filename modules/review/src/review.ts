@@ -1,5 +1,6 @@
 // Asks models to review a diff: `node review.ts <in> <out> <model>...` reads <in>/diff, <in>/discussion and, if
-// there is one, <in>/brief. It writes <out>/review.json and <out>/review.md, and fails if no model gave a usable review.
+// there is one, <in>/brief. It writes <out>/review.json and <out>/review.md, and what was asked and answered to
+// <out>/prompt.md and <out>/replies. It fails if no model gave a usable review.
 import {execFile} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -98,7 +99,8 @@ export function readOpinion(model: string, reply: string): Opinion {
   const lines = reply.trim().split('\n');
   const verdict = /^VERDICT: (correct|needs attention)$/.exec(lines.at(-1) ?? '')?.[1];
   const proposal = /^PROPOSAL: (merge|request changes|close) [-—] (.+)$/.exec(lines.at(-2) ?? '');
-  if (!verdict || !proposal) throw new Error('no verdict or proposal at the end of the reply');
+  // With the reply, because it reaches the log also if the call fails and there is no result.
+  if (!verdict || !proposal) throw new Error(`no verdict or proposal at the end of the reply:\n${reply}`);
   const risk = /^RISK: (two-way|one-way), (none|small|medium|large) [-—] (.+)$/.exec(lines.at(-3) ?? '');
   return {
     model,
@@ -168,7 +170,14 @@ if (import.meta.main) {
   const rubric = readRubric(readFileSync(join(import.meta.dirname, 'rubric.ts'), 'utf8'));
   const prompt = reviewPrompt({rubric, diff, discussion: readFileSync(join(input, 'discussion'), 'utf8'), brief: brief?.text});
 
-  const answers = await Promise.allSettled(models.map(async (model) => readOpinion(model, await ask(prompt, model))));
+  mkdirSync(join(output, 'replies'), {recursive: true});
+  writeFileSync(join(output, 'prompt.md'), prompt);
+
+  const answers = await Promise.allSettled(models.map(async (model, i) => {
+    const reply = await ask(prompt, model);
+    writeFileSync(join(output, 'replies', `${i + 1}-${model.replaceAll('/', '-')}.md`), reply);
+    return readOpinion(model, reply);
+  }));
   const failed = models.filter((model, i) => {
     const answer = answers[i];
     if (answer.status === 'rejected') console.error(`review by ${model} failed: ${answer.reason.message}`);
@@ -176,7 +185,6 @@ if (import.meta.main) {
   });
   const review = combine(answers.flatMap((answer) => (answer.status === 'fulfilled' ? [answer.value] : [])), {failed, cut: diff.length > maxDiff, briefCut: brief?.cut});
 
-  mkdirSync(output, {recursive: true});
   writeFileSync(join(output, 'review.json'), JSON.stringify(review, null, 2) + '\n');
   writeFileSync(join(output, 'review.md'), toMarkdown(review));
 }

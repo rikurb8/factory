@@ -1,5 +1,6 @@
 // Asks models which of two versions is better: `node judge.ts <in> <out> <model>...` reads <in>/rubric, <in>/a and <in>/b
-// and writes <out>/judge.json and <out>/judge.md. It fails if no model gave a usable answer.
+// and writes <out>/judge.json and <out>/judge.md, and what was asked and answered to <out>/prompt.md and <out>/replies. It
+// fails if no model gave a usable answer.
 import {execFile} from 'node:child_process';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -55,7 +56,8 @@ ${second.slice(0, maxVersion)}
 export function readVote(model: string, first: Side, reply: string): Vote {
   const lines = reply.trim().split('\n');
   const better = /^BETTER: (first|second|neither) [-—] (.+)$/.exec(lines.at(-1) ?? '');
-  if (!better) throw new Error('no choice at the end of the reply');
+  // With the reply, because it reaches the log also if the call fails and there is no result.
+  if (!better) throw new Error(`no choice at the end of the reply:\n${reply}`);
   const second = first === 'a' ? 'b' : 'a';
   return {model, first, choice: better[1] === 'neither' ? 'none' : better[1] === 'first' ? first : second, why: better[2], text: lines.slice(0, -1).join('\n').trim()};
 }
@@ -103,9 +105,16 @@ if (import.meta.main) {
   const [rubric, a, b] = ['rubric', 'a', 'b'].map((name) => readFileSync(join(input, name), 'utf8'));
   readRubric(rubric);
 
+  const prompts = {a: judgePrompt({rubric, first: a, second: b}), b: judgePrompt({rubric, first: b, second: a})};
+  mkdirSync(join(output, 'replies'), {recursive: true});
+  writeFileSync(join(output, 'prompt.md'), prompts.a);
+
   const asked = models.flatMap((model) => (['a', 'b'] as const).map((first) => ({model, first})));
-  const answers = await Promise.allSettled(asked.map(async ({model, first}) =>
-    readVote(model, first, await ask(judgePrompt({rubric, first: first === 'a' ? a : b, second: first === 'a' ? b : a}), model))));
+  const answers = await Promise.allSettled(asked.map(async ({model, first}, i) => {
+    const reply = await ask(prompts[first], model);
+    writeFileSync(join(output, 'replies', `${i + 1}-${model.replaceAll('/', '-')}-${first}-first.md`), reply);
+    return readVote(model, first, reply);
+  }));
   const failed = asked.flatMap(({model, first}, i) => {
     const answer = answers[i];
     if (answer.status === 'fulfilled') return [];
@@ -114,7 +123,6 @@ if (import.meta.main) {
   });
   const judgement = combine(answers.flatMap((answer) => (answer.status === 'fulfilled' ? [answer.value] : [])), {failed, cut: a.length > maxVersion || b.length > maxVersion});
 
-  mkdirSync(output, {recursive: true});
   writeFileSync(join(output, 'judge.json'), JSON.stringify(judgement, null, 2) + '\n');
   writeFileSync(join(output, 'judge.md'), toMarkdown(judgement));
 }

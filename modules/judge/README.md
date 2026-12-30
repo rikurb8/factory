@@ -43,6 +43,9 @@ If an answer is missing, `winner` is `none`: it could have been against. If none
 
 `judge.md` says the same for people and fits in a GitHub comment.
 
+`prompt.md` is what the models were asked with `a` first; the other prompt differs only in the order. `replies/` has each
+answer as the model gave it, also one that couldn't be read. If no answer could be, the call fails, and the log has them.
+
 ## Limits
 
 - The models see the two versions and the rubric, and nothing else. They have no tools, so they can't run or open

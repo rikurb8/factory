@@ -46,6 +46,9 @@ author or the brief says.
 
 `review.md` says the same for people and fits in a GitHub comment.
 
+`prompt.md` is what the models were asked, and `replies/` has each answer as the model gave it, also one that couldn't be
+read. If no answer could be, the call fails, and the log has them.
+
 ## Limits
 
 - The models see the diff, the discussion and the brief, not the rest of the project.
