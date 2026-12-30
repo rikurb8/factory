@@ -24,7 +24,7 @@ wrote down.
 
 ## Record
 
-`runs/call.ts <module>` takes the flags of the module, and two of its own:
+`runs/call.ts <module>` takes the flags of the module, with commas in a list (`--models one,two`), and two of its own:
 
 - `--run`: the run to add the step to. If there is none with that name, it starts one. Without `--run` the name is the
   time and the module.
@@ -66,7 +66,7 @@ git --git-dir=files.git ls-tree -r --name-only <source>
 git --git-dir=files.git diff <old factory.tree> <new factory.tree>   # what changed in a prompt
 ```
 
-A key is never kept, only where it is, such as `env://OPENCODE_API_KEY`.
+A key is never kept, only where it is, such as `env://OPENCODE_API_KEY`. A call with the key itself is refused.
 
 ## Replay
 

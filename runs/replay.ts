@@ -6,7 +6,7 @@ import {existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, s
 import {tmpdir} from 'node:os';
 import {basename, dirname, join, resolve} from 'node:path';
 import {parseArgs} from 'node:util';
-import {checkFlags, flagKinds, nameNow, newRun, record, restoreFactory, restoreTree, runsFolder, saveTree, stepsOf, thisFactory, type Factory, type Flags, type Run, type Step} from './record.ts';
+import {checkFlags, checkOnce, flagKinds, nameNow, newRun, record, restoreFactory, restoreTree, runsFolder, saveTree, stepsOf, thisFactory, type Factory, type Flags, type Run, type Step} from './record.ts';
 
 type Side = 'as it was' | 'as it is now';
 /** One try of a step. `step`: the recorded one. `folder`: the step of the replay that holds this try. */
@@ -41,9 +41,9 @@ const endings: Record<string, (result: string) => {ended: string; cost?: number}
 export function howItEnded(module: string, result: string): {ended: string; cost?: number} {
   try {
     return endings[module](result);
-  } catch {
-    // Of another version of Factory perhaps. The tries that are still to come should not be lost for it.
-    return {ended: 'done, but the result has another form'};
+  } catch (error) {
+    // It can be of another version of Factory. The tries that are still to come should not be lost for it.
+    return {ended: `done, but the result can't be read: ${(error as Error).message}`};
   }
 }
 
@@ -191,6 +191,7 @@ export async function replay(path: string, {times, onlyNew = false, onwards = fa
 if (import.meta.main) {
   const [path, ...args] = process.argv.slice(2);
   if (!path || path.startsWith('-')) throw new Error('usage: node runs/replay.ts <run>/<step> [--times 3] [--only-new] [--onwards] [flags of the module]');
+  checkOnce(args);
   const module = basename(path).replace(/^\d+-/, '');
   const {values: {times, 'only-new': onlyNew, onwards, ...flags}} = parseArgs({args, options: {
     times: {type: 'string', default: '3'}, 'only-new': {type: 'boolean'}, onwards: {type: 'boolean'},

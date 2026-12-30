@@ -196,6 +196,13 @@ export type Call = {
 /** `step`: its folder in the run, if it was recorded. `why`: how it failed, if it did. */
 export type Called = {result: string; step?: string; seconds: number; why?: string};
 
+/** Fails if an option is there twice, because then only the last one would count. */
+export function checkOnce(args: string[]) {
+  const names = args.filter((arg) => arg.startsWith('--')).map((arg) => arg.split('=')[0]);
+  const twice = names.find((name, i) => names.indexOf(name) !== i);
+  if (twice) throw new Error(`${twice} is there twice. A list has commas: --models one,two`);
+}
+
 /** The flags that are there, with whole paths. Fails if a path doesn't exist, or if a key is written out. */
 export function checkFlags(module: string, flags: Flags) {
   const given: Record<string, string> = {};

@@ -176,6 +176,7 @@ test('the command adds steps to a run, and copies the result', () => {
   const unnamed = command('review', '--diff', 'diff');
   assert.match(unnamed.stdout, /^Recorded: .*T\d{6}-review\/01-review\n/);
   assert.match(command('review', '--diff', 'diff', '--run', '../x').stderr, /--run can have/);
+  assert.match(command('review', '--diff', 'diff', '--models', 'a', '--models=b').stderr, /--models is there twice/);
   assert.match(command('review', '--dif', 'diff').stderr, /Unknown option/);
   const before = readdirSync(runs);
   assert.match(command('review', '--diff', 'typo').stderr, /there is no typo/);

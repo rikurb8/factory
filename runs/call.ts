@@ -3,10 +3,11 @@
 import {cpSync, existsSync, rmSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {parseArgs} from 'node:util';
-import {attempt, checkFlags, copyFactory, flagKinds, nameNow, newRun, record, runsFolder, thisFactory} from './record.ts';
+import {attempt, checkFlags, checkOnce, copyFactory, flagKinds, nameNow, newRun, record, runsFolder, thisFactory} from './record.ts';
 
 const [module, ...args] = process.argv.slice(2);
 if (!Object.hasOwn(flagKinds, module ?? '')) throw new Error(`usage: node runs/call.ts <${Object.keys(flagKinds).join(' | ')}> [--run <name>] [--out <folder>] <flags of the module>`);
+checkOnce(args);
 const {values: {run: name, out, ...flags}} = parseArgs({args, options: {
   run: {type: 'string'}, out: {type: 'string'}, ...Object.fromEntries(Object.keys(flagKinds[module]).map((flag) => [flag, {type: 'string' as const}])),
 }});

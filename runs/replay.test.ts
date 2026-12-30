@@ -155,7 +155,7 @@ test('says how each module ended', () => {
   assert.equal(ended('judge', 'judge.json', {complete: true, winner: 'b'}).ended, 'b is better');
   assert.equal(ended('judge', 'judge.json', {complete: false, winner: 'none'}).ended, 'no winner - incomplete');
   assert.equal(ended('gate', 'gate.json', {verdict: 'merge'}).ended, 'merge');
-  assert.match(ended('gate', 'other.json', {}).ended, /another form/);
+  assert.match(ended('gate', 'other.json', {}).ended, /can't be read: .*gate\.json/);
 });
 
 test('text of a model can not break the table', () => {
