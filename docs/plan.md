@@ -42,6 +42,8 @@ Turn what goes wrong into cases in `evals/`.
 - **Hooking up:** `gate.yml` posts a verdict on a PR when a person starts it. Open: what starts a run, how many rounds of
   fixing, where sessions are kept. Pushes with the default `GITHUB_TOKEN` don't start other workflows, so this needs a
   GitHub App or explicit starts.
+- **[Record and replay](record-and-replay.md):** keep each call of a module, and run an old step again with a new prompt or
+  model. This is next.
 - **A limit on network access** for `implement` and `align`, before it runs without a person watching.
 
 ## Towards merging automatically

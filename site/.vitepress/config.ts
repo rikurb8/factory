@@ -57,6 +57,7 @@ export default defineConfig({
       {text: 'This project', items: [
         {text: 'Development', link: '/development'},
         {text: 'Plan', link: '/plan'},
+        {text: 'Record and replay', link: '/record-and-replay'},
       ]},
     ],
     outline: [2, 3],
