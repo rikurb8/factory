@@ -70,7 +70,7 @@ test('runs a step with its recorded version and flags, next to this checkout and
     '+good the task the source  one', '+good the task the source  one', '+better another task the source  two', '+better another task the source  two',
   ]);
   assert.deepEqual(readdirSync(join(runs, run), {recursive: true}), before);
-  assert.equal(said[0], '4 calls. The agents may spend up to $8.00.');
+  assert.equal(said[0], '4 calls of 01-implement. The agents may spend up to $8.00.');
   assert.deepEqual(JSON.parse(readFileSync(join(out, 'replay.json'), 'utf8')).rows, JSON.parse(JSON.stringify(rows)));
   assert.match(readFileSync(join(out, 'replay.md'), 'utf8'), /as it is now: .*`--model two`[\s\S]*\| 01-implement +\| as it was +\| 1 /);
   assert.equal(JSON.parse(readFileSync(join(out, 'run.json'), 'utf8')).replays, `${run}/01-implement`);
@@ -79,10 +79,10 @@ test('runs a step with its recorded version and flags, next to this checkout and
 test('says before it starts how much agents may spend, and if nothing differs', async () => {
   const run = await recorded([['implement', {task: '/task', source: '/source', 'max-cost': '0.5'}], ['review', {diff: '/diff'}]]);
   await again(`${run}/01-implement`, {times: 1});
-  assert.equal(said[0], '2 calls. The agents may spend up to $1.00.');
+  assert.equal(said[0], '2 calls of 01-implement. The agents may spend up to $1.00.');
   assert.ok(said.some((text) => /Both sides are the same/.test(text)));
   await again(`${run}/02-review`, {onlyNew: true});
-  assert.equal(said[0], '2 calls. None of them runs an agent.');
+  assert.equal(said[0], '2 calls of 02-review. None of them runs an agent.');
   assert.ok(!said.some((text) => /Both sides/.test(text)));
 });
 
@@ -105,6 +105,40 @@ test('refuses what it can not run again', async () => {
   await assert.rejects(again(`${run}/01-review`), /only --only-new works/);
   writeFileSync(file, JSON.stringify({...step, missing: ['diff']}));
   await assert.rejects(again(`${run}/01-review`), /--diff could not be recorded/);
+});
+
+test('onwards runs each later step that used the result, or a result of that', async () => {
+  const run = await recorded([
+    ['implement', {task: '/task', source: '/source'}],
+    ['review', {diff: '/diff'}], // of something else
+    ['verify', {source: '/source', patch: '01-implement/out/change.patch'}],
+    ['implement', {task: '/other', source: '/source', patch: '01-implement/out/change.patch', session: '01-implement/out/session'}],
+    ['review', {diff: '04-implement/out/change.patch'}],
+  ]);
+  const {out, rows} = await again(`${run}/01-implement`, {onwards: true, times: 1, factory: factoryWith({implement: 'worse', verify: '', review: 'new'})});
+  assert.equal(said[0], '8 calls of 01-implement, 03-verify, 04-implement, 05-review. The agents may spend up to $8.00.');
+  assert.deepEqual(rows.map(({step, side, ended}) => [step, side, ended.replace(/ - no risk given.*/s, '')]), [
+    ['01-implement', 'as it was', 'done, +1 -0 lines'], ['01-implement', 'as it is now', 'done, +1 -0 lines'],
+    ['03-verify', 'as it was', 'passed'], ['03-verify', 'as it is now', 'not passed'],
+    ['04-implement', 'as it was', 'done, +3 -0 lines'], ['04-implement', 'as it is now', 'done, +3 -0 lines'],
+    ['05-review', 'as it was', 'merge'], ['05-review', 'as it is now', 'merge'],
+  ]);
+  const read = (row: number, path: string) => readFileSync(join(out, rows[row].folder!, path), 'utf8');
+  assert.equal(read(5, 'in/session/notes'), 'worse');
+  assert.equal(read(5, 'in/patch'), read(1, 'out/change.patch'));
+  assert.equal(read(7, 'in/diff'), read(5, 'out/change.patch'));
+  assert.match(rows[7].ended, /new saw .*worse another task/s);
+});
+
+test('onwards leaves out what a failed step gave nothing to, and is only for runs of the command', async () => {
+  const steps: Parameters<typeof recorded>[0] = [['implement', {task: '/task', source: '/source'}], ['implement', {task: '/other', source: '/source', patch: '01-implement/out/change.patch'}], ['review', {diff: '02-implement/out/change.patch'}]];
+  const {rows} = await again(`${await recorded(steps)}/01-implement`, {onwards: true, onlyNew: true, times: 1, factory: factoryWith({implement: 'fail', review: 'new'})});
+  assert.deepEqual(rows.map(({ended, folder}) => [ended, folder]), [
+    ['failed, see log', '01-implement'],
+    ['left out, because 01-implement gave no change.patch', undefined],
+    ['left out, because 02-implement gave no change.patch', undefined],
+  ]);
+  await assert.rejects(again(`${await recorded(steps, 'climb')}/01-implement`, {onwards: true}), /only in runs of runs\/call\.ts/);
 });
 
 test('says how each module ended', () => {
@@ -133,7 +167,7 @@ test('the command takes the flags of the module of the step', async () => {
   const run = await recorded([['review', {diff: '/diff'}]]);
   const command = (...args: string[]) => spawnSync(process.execPath, [join(import.meta.dirname, 'replay.ts'), ...args], {encoding: 'utf8', cwd: files});
   const {stdout, stderr} = command(`${run}/01-review`, '--times', '1', '--only-new', '--diff', 'other');
-  assert.match(stdout, /^1 call\.[\s\S]*\| 01-review \| as it is now \| 1 .* saw another task \|/, stderr);
+  assert.match(stdout, /^1 call of 01-review\.[\s\S]*\| 01-review \| as it is now \| 1 .* saw another task \|/, stderr);
   assert.match(command(`${run}/01-review`, '--model', 'x').stderr, /Unknown option/);
   assert.match(command(`${run}/01-review`, '--times', '0').stderr, /--times/);
 });

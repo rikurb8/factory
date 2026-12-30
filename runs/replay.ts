@@ -1,11 +1,12 @@
 // Runs a recorded step again, as it was and as it is now: `node runs/replay.ts <run>/<step> [--times 3] [--only-new]
-// [flags of the module]`. As it was means with the recorded version of Factory and the recorded flags, and as it is now with
+// [--onwards] [flags of the module]`. As it was means with the recorded version of Factory and the recorded flags, and as it is now with
 // this checkout and the flags you give. docs/record-and-replay.md says how to use it.
-import {existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {basename, dirname, join, resolve} from 'node:path';
 import {parseArgs} from 'node:util';
-import {checkFlags, flagKinds, nameNow, newRun, record, restoreFactory, restoreTree, runsFolder, saveTree, thisFactory, type Factory, type Flags, type Step} from './record.ts';
+import {checkFlags, flagKinds, nameNow, newRun, record, restoreFactory, restoreTree, runsFolder, saveTree, stepsOf, thisFactory, type Factory, type Flags, type Run, type Step} from './record.ts';
 
 type Side = 'as it was' | 'as it is now';
 /** One try of a step. `step`: the recorded one. `folder`: the step of the replay that holds this try. */
@@ -58,20 +59,56 @@ export function toTable(rows: Row[]) {
   return [line(cells[0]), line(widths.map((width, i) => '-'.repeat(i === widths.length - 1 ? 3 : width))), ...cells.slice(1).map(line)].join('\n') + '\n';
 }
 
-export type Options = {times: number; onlyNew?: boolean; flags?: Flags; factory?: Factory; say?: (text: string) => void};
+/** A recorded step. `links`: the inputs that an earlier step of the replay returned, as `path` in its result. */
+type Recorded = {name: string; folder: string; step: Step; links: {flag: string; from: string; path: string}[]};
 
-/** `path`: the step to run again, `<run>/<step>` or its whole path. */
-export async function replay(path: string, {times, onlyNew = false, flags = {}, factory = thisFactory(), say = console.log}: Options) {
+/** The same for two files, or two folders, that hold the same. */
+function contentOf(path: string): string {
+  const hash = createHash('sha256');
+  if (!statSync(path).isDirectory()) return hash.update(readFileSync(path)).digest('hex');
+  return hash.update(JSON.stringify(readdirSync(path).sort().map((name) => [name, contentOf(join(path, name))]))).digest('hex');
+}
+
+/** The step, and each later one that used its result, or a result of that. A step used what has the same content as one of its inputs. */
+function onwardsFrom(first: Recorded, run: string): Recorded[] {
+  const chain = [first];
+  /** Which step returned a content last. */
+  const returned = new Map<string, {from: string; path: string}>();
+  const names = stepsOf(run);
+  for (const name of names.slice(names.indexOf(first.name))) {
+    const folder = join(runsFolder(), run, name);
+    if (!existsSync(join(folder, 'step.json'))) continue;
+    if (name !== first.name) {
+      const links = readdirSync(join(folder, 'in')).flatMap((flag) => {
+        const source = returned.get(contentOf(join(folder, 'in', flag)));
+        return source && chain.some(({name}) => name === source.from) ? [{flag, ...source}] : [];
+      });
+      if (links.length) chain.push({name, folder, step: json(folder, 'step.json'), links});
+    }
+    const out = join(folder, 'out');
+    if (existsSync(out)) for (const path of readdirSync(out, {recursive: true, encoding: 'utf8'})) returned.set(contentOf(join(out, path)), {from: name, path});
+  }
+  return chain;
+}
+
+export type Options = {times: number; onlyNew?: boolean; onwards?: boolean; flags?: Flags; factory?: Factory; say?: (text: string) => void};
+
+/** `path`: the step to run again, `<run>/<step>` or its whole path. `flags` are for this step on the new side. */
+export async function replay(path: string, {times, onlyNew = false, onwards = false, flags = {}, factory = thisFactory(), say = console.log}: Options) {
   const folder = resolve(runsFolder(), path);
-  const [recordedRun, name] = [dirname(folder), basename(folder)];
-  if (dirname(recordedRun) !== runsFolder() || !existsSync(join(folder, 'step.json'))) throw new Error(`there is no step ${path} in ${runsFolder()}`);
-  const step: Step = json(folder, 'step.json');
-  if (step.missing) throw new Error(`${name} can't run again: --${step.missing.join(' and --')} could not be recorded`);
-  if (!step.factory.tree && !onlyNew) throw new Error(`the version of Factory of ${name} could not be recorded, so only --only-new works`);
-  const given = checkFlags(step.module, flags);
+  const [source, name] = [basename(dirname(folder)), basename(folder)];
+  if (folder !== join(runsFolder(), source, name) || !existsSync(join(folder, 'step.json'))) throw new Error(`there is no step ${path} in ${runsFolder()}`);
+  const first: Recorded = {name, folder, step: json(folder, 'step.json'), links: []};
+  if (onwards && (json(runsFolder(), source, 'run.json') as Run).by !== 'call') throw new Error('--onwards works only in runs of runs/call.ts: in the others a script decided between the steps');
+  const chain = onwards ? onwardsFrom(first, source) : [first];
+  for (const {name, step} of chain) {
+    if (step.missing) throw new Error(`${name} can't run again: --${step.missing.join(' and --')} could not be recorded`);
+    if (!step.factory.tree && !onlyNew) throw new Error(`the version of Factory of ${name} could not be recorded, so only --only-new works`);
+  }
+  const given = checkFlags(first.step.module, flags);
 
   const temporary = mkdtempSync(join(tmpdir(), 'factory-replay-'));
-  /** Each tree is put into a folder once. */
+  /** Puts each tree into a folder once. */
   const restored = (tree: string, restore: typeof restoreTree) => {
     const to = join(temporary, tree);
     if (!existsSync(to)) {
@@ -81,48 +118,68 @@ export async function replay(path: string, {times, onlyNew = false, flags = {}, 
     return to;
   };
   try {
-    // A copy, so that you can go on editing. It also puts both sides in the same place, without this checkout's dagger.lock.
-    const now = saveTree(factory.root, 'modules');
-    const sides: {side: Side; tree: string; commit?: string; given: Record<string, string>}[] = [
-      ...(onlyNew ? [] : [{side: 'as it was' as const, ...step.factory, tree: step.factory.tree!, given: {}}]),
-      {side: 'as it is now', tree: now, commit: factory.commit, given},
-    ];
-    const inputs = Object.fromEntries(readdirSync(join(folder, 'in')).map((flag) => [flag, join(folder, 'in', flag)]));
-    const flagsOf = (given: Record<string, string>): Record<string, string> =>
-      ({...step.flags, ...inputs, ...(step.source && {source: restored(step.source, restoreTree)}), ...given});
+    // A copy, so that you can go on editing. It also puts both sides in the same place, without the dagger.lock of this checkout.
+    const now = {tree: saveTree(factory.root, 'modules'), commit: factory.commit};
+    const sides: Side[] = onlyNew ? ['as it is now'] : ['as it was', 'as it is now'];
+    const versionOf = (side: Side, {step}: Recorded) => (side === 'as it was' ? {tree: step.factory.tree!, commit: step.factory.commit} : now);
+    const flagsOf = (side: Side, {name, folder, step}: Recorded): Record<string, string> => ({
+      ...step.flags,
+      ...Object.fromEntries(readdirSync(join(folder, 'in')).map((flag) => [flag, join(folder, 'in', flag)])),
+      ...(step.source && {source: restored(step.source, restoreTree)}),
+      ...(side === 'as it is now' && name === first.name && given),
+    });
 
-    // What an agent may spend is in the module if no flag says it. The other modules have no such limit.
-    const most = sides.reduce((sum, {tree, given}) => sum + Number(flagsOf(given)['max-cost']
-      ?? read(restored(tree, restoreFactory), 'modules', step.module, 'main.dang').match(/^ +maxCost: Float! = ([\d.]+)/m)?.[1] ?? 0), 0) * times;
-    const calls = times * sides.length;
-    say(`${calls} ${calls === 1 ? 'call' : 'calls'}. ${most ? `The agents may spend up to $${most.toFixed(2)}.` : 'None of them runs an agent.'}`);
-    const run = newRun(nameNow(`replay-${basename(recordedRun)}-${name}`), {by: 'replay', replays: `${basename(recordedRun)}/${name}`});
+    const calls = sides.flatMap((side) => chain.map((recorded) => {
+      const version = restored(versionOf(side, recorded).tree, restoreFactory);
+      // What an agent may spend is in the module if no flag says it. The other modules have no such limit.
+      const inModule = read(version, 'modules', recorded.step.module, 'main.dang').match(/^ +maxCost: Float! = ([\d.]+)/m)?.[1];
+      return Number(flagsOf(side, recorded)['max-cost'] ?? inModule ?? 0);
+    }));
+    const count = calls.length * times;
+    const most = calls.reduce((sum, cost) => sum + cost, 0) * times;
+    say(`${count} ${count === 1 ? 'call' : 'calls'} of ${chain.map(({name}) => name).join(', ')}. ${most ? `The agents may spend up to $${most.toFixed(2)}.` : 'None of them runs an agent.'}`);
+    const run = newRun(nameNow(`replay-${source}-${name}`), {by: 'replay', replays: `${source}/${name}`});
     if (!run) throw new Error('a replay needs a place for its results');
     const out = join(runsFolder(), run);
     say(`Replay: ${out}`);
 
-    const same = !onlyNew && step.factory.tree === now && !Object.keys(given).length;
-    const about = [
-      `# Replay of ${basename(recordedRun)}/${name}`,
-      ...sides.map(({side, tree, commit, given}) => `- ${side}: Factory ${commit ?? 'without a commit'}, modules in \`${tree}\`${Object.entries(given).map(([flag, value]) => `, \`--${flag} ${value}\``).join('')}`),
-      ...(same ? ['', 'Both sides are the same: the modules did not change, and you gave no flags.'] : []),
-    ].join('\n');
+    const same = !onlyNew && !Object.keys(given).length && chain.every(({step}) => step.factory.tree === now.tree);
     if (same) say('Both sides are the same: the modules did not change, and you gave no flags.');
+    const about = sides.map((side) => {
+      const versions = new Map((side === 'as it was' ? chain.map((recorded) => versionOf(side, recorded)) : [now]).map((version) => [version.tree, version]));
+      return `- ${side}: ${[...versions.values()].map(({tree, commit}) => `modules in \`${tree}\`, commit ${commit ?? 'unknown'}`).join('; ')}${side === 'as it was' ? '' : Object.entries(given).map(([flag, value]) => `, \`--${flag} ${value}\``).join('')}`;
+    }).join('\n');
 
     const rows: Row[] = [];
-    const save = () => {
-      const place = ({side}: Row) => sides.findIndex((one) => one.side === side);
+    const add = (row: Row) => {
+      const place = ({step, side}: Row) => chain.findIndex(({name}) => name === step) * sides.length + sides.indexOf(side);
+      rows.push(row);
       rows.sort((a, b) => place(a) - place(b) || a.try - b.try);
-      writeFileSync(join(out, 'replay.json'), JSON.stringify({replays: `${basename(recordedRun)}/${name}`, sides, rows}, null, 2) + '\n');
-      writeFileSync(join(out, 'replay.md'), `${about}\n\n${toTable(rows)}`);
+      writeFileSync(join(out, 'replay.json'), JSON.stringify({replays: `${source}/${name}`, now: {...now, flags: given}, rows}, null, 2) + '\n');
+      writeFileSync(join(out, 'replay.md'), `# Replay of ${source}/${name}\n\n${about}\n${same ? '\nBoth sides are the same.\n' : ''}\n${toTable(rows)}`);
     };
-    // Both sides at once, so that a slow hour of the provider is the same for both. More at once and it refuses requests.
+    // Both sides at once, so that a slow hour of the provider is the same for both. With more at once it refuses requests.
     for (let n = 1; n <= times; n++) {
-      await Promise.all(sides.map(async ({side, tree, commit, given}) => {
-        const {result, step: where, seconds, why} = await record({module: step.module, flags: flagsOf(given), run, factory: {root: restored(tree, restoreFactory), commit}});
-        rows.push({step: name, side, try: n, seconds, folder: where && basename(where), ...(why ? {ended: 'failed, see log'} : howItEnded(step.module, result))});
-        save();
-        say(`${side}, try ${n}: ${why ? 'failed' : 'done'} after ${seconds} s`);
+      await Promise.all(sides.map(async (side) => {
+        /** What each step of this try returned. */
+        const results = new Map<string, string>();
+        for (const recorded of chain) {
+          const {name, step: {module}, links} = recorded;
+          const linked = links.map(({flag, from, path}) => ({flag, from, path, result: results.has(from) ? join(results.get(from)!, path) : ''}));
+          const lost = linked.find(({result}) => !existsSync(result));
+          if (lost) {
+            add({step: name, side, try: n, ended: `left out, because ${lost.from} gave no ${lost.path}`});
+            continue;
+          }
+          const {tree, commit} = versionOf(side, recorded);
+          const {result, step, seconds, why} = await record({
+            module, run, factory: {root: restored(tree, restoreFactory), commit},
+            flags: {...flagsOf(side, recorded), ...Object.fromEntries(linked.map(({flag, result}) => [flag, result]))},
+          });
+          if (!why) results.set(name, result);
+          add({step: name, side, try: n, seconds, folder: step && basename(step), ...(why ? {ended: 'failed, see log'} : howItEnded(module, result))});
+          say(`${name} ${side}, try ${n}: ${why ? 'failed' : 'done'} after ${seconds} s`);
+        }
       }));
     }
     return {out, rows};
@@ -133,13 +190,13 @@ export async function replay(path: string, {times, onlyNew = false, flags = {}, 
 
 if (import.meta.main) {
   const [path, ...args] = process.argv.slice(2);
-  if (!path || path.startsWith('-')) throw new Error('usage: node runs/replay.ts <run>/<step> [--times 3] [--only-new] [flags of the module]');
+  if (!path || path.startsWith('-')) throw new Error('usage: node runs/replay.ts <run>/<step> [--times 3] [--only-new] [--onwards] [flags of the module]');
   const module = basename(path).replace(/^\d+-/, '');
-  const {values: {times, 'only-new': onlyNew, ...flags}} = parseArgs({args, options: {
-    times: {type: 'string', default: '3'}, 'only-new': {type: 'boolean'},
+  const {values: {times, 'only-new': onlyNew, onwards, ...flags}} = parseArgs({args, options: {
+    times: {type: 'string', default: '3'}, 'only-new': {type: 'boolean'}, onwards: {type: 'boolean'},
     ...Object.fromEntries(Object.keys(flagKinds[module] ?? {}).map((flag) => [flag, {type: 'string' as const}])),
   }});
   if (!/^[1-9]\d*$/.test(times)) throw new Error('--times must be a whole number above 0');
-  const {rows} = await replay(path, {times: Number(times), onlyNew, flags: flags as Flags});
+  const {rows} = await replay(path, {times: Number(times), onlyNew, onwards, flags: flags as Flags});
   console.log(`\n${toTable(rows)}`);
 }
