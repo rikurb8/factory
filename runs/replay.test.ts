@@ -33,7 +33,7 @@ function factoryWith(prompts: Record<string, string>): Factory {
   }
   return {root};
 }
-const old = factoryWith({implement: 'good', verify: '', review: 'old'});
+const old = factoryWith({implement: 'good', verify: '', review: 'old', gate: ''});
 const said: string[] = [];
 const again = (path: string, options: Partial<Options> = {}) => {
   said.length = 0;
@@ -70,7 +70,7 @@ test('runs a step with its recorded version and flags, next to this checkout and
     '+good the task the source  one', '+good the task the source  one', '+better another task the source  two', '+better another task the source  two',
   ]);
   assert.deepEqual(readdirSync(join(runs, run), {recursive: true}), before);
-  assert.equal(said[0], '4 calls of 01-implement. The agents may spend up to $8.00.');
+  assert.equal(said[0], '4 calls of 01-implement. The agents stop after about $8.00 in all.');
   assert.deepEqual(JSON.parse(readFileSync(join(out, 'replay.json'), 'utf8')).rows, JSON.parse(JSON.stringify(rows)));
   assert.match(readFileSync(join(out, 'replay.md'), 'utf8'), /as it is now: .*`--model two`[\s\S]*\| 01-implement +\| as it was +\| 1 /);
   assert.equal(JSON.parse(readFileSync(join(out, 'run.json'), 'utf8')).replays, `${run}/01-implement`);
@@ -79,7 +79,7 @@ test('runs a step with its recorded version and flags, next to this checkout and
 test('says before it starts how much agents may spend, and if nothing differs', async () => {
   const run = await recorded([['implement', {task: '/task', source: '/source', 'max-cost': '0.5'}], ['review', {diff: '/diff'}]]);
   await again(`${run}/01-implement`, {times: 1});
-  assert.equal(said[0], '2 calls of 01-implement. The agents may spend up to $1.00.');
+  assert.equal(said[0], '2 calls of 01-implement. The agents stop after about $1.00 in all.');
   assert.ok(said.some((text) => /Both sides are the same/.test(text)));
   await again(`${run}/02-review`, {onlyNew: true});
   assert.equal(said[0], '2 calls of 02-review. None of them runs an agent.');
@@ -116,7 +116,7 @@ test('onwards runs each later step that used the result, or a result of that', a
     ['review', {diff: '04-implement/out/change.patch'}],
   ]);
   const {out, rows} = await again(`${run}/01-implement`, {onwards: true, times: 1, factory: factoryWith({implement: 'worse', verify: '', review: 'new'})});
-  assert.equal(said[0], '8 calls of 01-implement, 03-verify, 04-implement, 05-review. The agents may spend up to $8.00.');
+  assert.equal(said[0], '8 calls of 01-implement, 03-verify, 04-implement, 05-review. The agents stop after about $8.00 in all.');
   assert.deepEqual(rows.map(({step, side, ended}) => [step, side, ended.replace(/ - no risk given.*/s, '')]), [
     ['01-implement', 'as it was', 'done, +1 -0 lines'], ['01-implement', 'as it is now', 'done, +1 -0 lines'],
     ['03-verify', 'as it was', 'passed'], ['03-verify', 'as it is now', 'not passed'],
@@ -128,6 +128,13 @@ test('onwards runs each later step that used the result, or a result of that', a
   assert.equal(read(5, 'in/patch'), read(1, 'out/change.patch'));
   assert.equal(read(7, 'in/diff'), read(5, 'out/change.patch'));
   assert.match(rows[7].ended, /new saw .*worse another task/s);
+});
+
+test('onwards counts a result also if a step in between returned the same', async () => {
+  const verify: [string, Record<string, string>] = ['verify', {source: '/source'}];
+  const run = await recorded([verify, verify, ['gate', {facts: '/diff', rules: '/diff', proof: '01-verify/out/verify.json'}]]);
+  await again(`${run}/01-verify`, {onwards: true, times: 1});
+  assert.equal(said[0], '4 calls of 01-verify, 03-gate. None of them runs an agent.');
 });
 
 test('onwards leaves out what a failed step gave nothing to, and is only for runs of the command', async () => {

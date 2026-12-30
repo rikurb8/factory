@@ -155,7 +155,7 @@ export const toMarkdown = ({complete, verdict, proposal, risk, titles, text}: Re
 const ask = (prompt: string, model: string) => new Promise<string>((resolve, reject) => {
   const args = ['-p', '--no-tools', '--no-session', '--no-extensions', '--no-skills', '--no-context-files', '--model', model];
   const child = execFile('pi', args, {encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 600_000},
-    (error, stdout, stderr) => (error ? reject(new Error(stderr.trim() || error.message)) : resolve(stdout)));
+    (error, stdout, stderr) => (error ? reject(new Error([stderr.trim() || error.message, stdout].filter(Boolean).join('\n'))) : resolve(stdout)));
   child.stdin!.on('error', () => {}); // pi quit early; the callback above has the reason
   child.stdin!.end(prompt);
 });

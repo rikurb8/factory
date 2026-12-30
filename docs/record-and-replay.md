@@ -57,8 +57,8 @@ slug/
 They are plain files, so you and an agent can search them with `grep`. What a model was asked and what it answered is in
 `out/prompt.md` and `out/replies/` for `review` and `judge`. If no answer could be read, the call fails and `log` has them.
 
-`source` and `factory.tree` in `step.json` are trees in `files.git`: the project without what `.gitignore` names but with
-changes that weren't committed, and `modules/` as it was. git shows them:
+`source` and `factory.tree` in `step.json` are trees in `files.git`: the project without what `.gitignore` names but
+with changes that weren't committed, and `modules/` with `dagger.lock` as they were. git shows them:
 
 ```sh
 cd ~/.local/state/factory/runs
@@ -66,7 +66,8 @@ git --git-dir=files.git ls-tree -r --name-only <source>
 git --git-dir=files.git diff <old factory.tree> <new factory.tree>   # what changed in a prompt
 ```
 
-A key is never kept, only where it is, such as `env://OPENCODE_API_KEY`. A call with the key itself is refused.
+A key is never kept, only where it is, such as `env://OPENCODE_API_KEY`. A call with the key itself is refused, and so
+is a `cmd://`, because the command can hold it.
 
 ## Replay
 
@@ -80,7 +81,8 @@ Factory and flags, and **as it is now**, with this checkout and the flags you gi
 | `--onwards` | Also runs each later step that used the result, or a result of that. Your flags count only for the first step. |
 | Flags of the module | What is different now, such as `--model` |
 
-First it prints how many calls it will make, and the most that agents may spend. It is a new run: the recorded one never
+First it prints how many calls it will make, and the limits of the agents together. An agent can go over its limit by an
+answer or a few, as [Implement](../modules/implement/README.md#limits) says. A replay is a new run: the recorded one never
 changes. It ends with a table, also in `replay.md` and `replay.json`:
 
 ```text
@@ -95,10 +97,10 @@ changes. It ends with a table, also in `replay.md` and `replay.json`:
 It names no winner. Read the results in the folders.
 
 **How `--onwards` finds the later steps:** a step used a result if one of its inputs has the same content as a file or
-folder that an earlier step of the run returned. So a brief that you corrected before you passed it on doesn't count, and
-neither does a source to which you applied the patch yourself. If a step gave nothing to go on with, the steps after it
-are left out, and the table says so. It works for runs of `call.ts`. In a climb the script decides between the steps, so
-there you replay single steps.
+folder that one of these steps returned. So a brief that you corrected before you passed it on doesn't count, and
+neither does anything that you gave as `--source`, such as a project to which you applied the patch yourself. If a step
+gave nothing to go on with, the steps after it are left out, and the table says so. It works for runs of `call.ts`. In a
+climb the script decides between the steps, so there you replay single steps.
 
 ## Decisions
 
@@ -110,9 +112,10 @@ there you replay single steps.
   reruns the unchanged version for every change it tries, for this reason.
 - **The old side runs again too.** Its recorded result is one try, maybe a lucky one, and the provider may have changed the
   model since.
-- **The version is the content of `modules/`, not a commit.** A commit alone would miss the prompt you are just trying out.
+- **The version is the content of `modules/` and `dagger.lock`, not a commit.** A commit alone would miss the prompt
+  you are just trying out.
 - **Modules know nothing about runs.** They take files and return files, as before.
-- **`call.ts` and replays run a copy of `modules/`.** So you can go on editing, and Dagger doesn't write the images of your
+- **`call.ts` and replays run a copy of them.** So you can go on editing, and Dagger doesn't write the images of your
   other projects to this repository's `dagger.lock`.
 - **Whole steps.** A step is files in and files out, so it can start again exactly. The middle of an agent's run can't yet.
 
@@ -124,9 +127,9 @@ there you replay single steps.
 - **Dagger may keep its own trace.** If you are logged in to Dagger Cloud, each call prints a link to one there.
 - **An old task may have its answer online.** An agent has network access, and could find the change that was merged since.
   Look in `conversation.jsonl` before you believe a good result.
-- **An image tag can move.** Both sides of a replay use the image as it is now, so the comparison is fair, but it isn't the
-  image of the first run.
-- **The source is kept as git keeps it:** without empty folders.
+- **An image tag can move.** Images that `dagger.lock` names stay the same. For another one, both sides of a replay use the
+  image as it is now, which may not be the one of the first run.
+- **The source is kept as git keeps it:** without empty folders, and of the permissions only if a file can be executed.
 - **`cost` counts the agents,** as in the modules. Review and judge give none.
 - **An address that Dagger fetches itself,** such as a git repository, is kept as an address. What is there can change.
 - **Nothing is deleted for you.** A run is a folder that you can delete. `files.git` keeps its files.

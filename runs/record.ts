@@ -3,7 +3,7 @@
 import {execFileSync, spawn} from 'node:child_process';
 import {closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {homedir, tmpdir} from 'node:os';
-import {join, resolve} from 'node:path';
+import {basename, join, resolve} from 'node:path';
 
 type Kind = 'file' | 'folder' | 'source' | 'key' | 'text';
 /** What each flag of a module takes. A test compares it with the parameters in main.dang. */
@@ -17,8 +17,10 @@ export const flagKinds: Record<string, Record<string, Kind>> = {
 };
 
 export type Flags = Record<string, string | undefined>;
-/** A folder that holds `modules/`, and the commit it is from, for people. */
-export type Factory = {root: string; commit?: string};
+/** A folder that holds `modules/`, and the commit it is from, for people. `tree`: what it holds, if it is saved already. */
+export type Factory = {root: string; commit?: string; tree?: string};
+/** What a version of Factory is: the modules, and which images they use. */
+const parts = ['modules', 'dagger.lock'];
 /** run.json. `replays`: the step that a replay runs again. */
 export type Run = {started: string; by: 'call' | 'climb' | 'evals' | 'replay'; replays?: string};
 /**
@@ -37,7 +39,7 @@ const writeJson = (path: string, value: unknown) => writeFileSync(path, JSON.str
 const isAddress = (value: string) => value.includes('://');
 
 /** Keeping a record must never cost a result, so what goes wrong with it is only said. */
-export function attempt<T>(what: string, action: () => T): T | undefined {
+function attempt<T>(what: string, action: () => T): T | undefined {
   try {
     return action();
   } catch (error) {
@@ -83,13 +85,25 @@ function withFiles<T>(use: (git: (args: string[], folder: string, input?: string
   }
 }
 
-/** Saves what a module sees of a folder, or only `part` of it: everything but .git and what .gitignore names. */
-export const saveTree = (folder: string, part = '.') => withFiles((git) => {
-  // `git add` would keep only a link for a repository inside the folder. This lists it as `path/`, so its files can be added.
-  // What only a .gitignore above it names is saved too, and a replay leaves it out again.
-  const list = (inside: string, part: string): string[] => git(['ls-files', '--others', '--exclude-standard', '-z', '--', part], join(folder, inside))
-    .split('\0').filter(Boolean).flatMap((path) => (path.endsWith('/') ? list(join(inside, path), '.') : [join(inside, path)]));
-  git(['update-index', '--add', '-z', '--stdin'], folder, list('', part).map((path) => `${path}\0`).join(''));
+const zeros = (paths: string[]) => paths.map((path) => `${path}\0`).join('');
+
+/** Saves what a module sees of a folder, or only of these parts of it: everything but .git and what .gitignore names. */
+export const saveTree = (folder: string, ...only: string[]) => withFiles((git) => {
+  /** The files in `at`, by their path from there. */
+  const list = (at: string, only: string[]): string[] => {
+    const paths = git(['ls-files', '--others', '--exclude-standard', '-z', '--', ...only], at).split('\0').filter(Boolean);
+    // git lists a repository inside the folder only as `path/`, and `git add` would keep only a link to it.
+    const inner = paths.filter((path) => path.endsWith('/')).flatMap((path) => list(join(at, path), ['.']).map((file) => join(path, file)));
+    // For a module, a .gitignore counts inside such a repository too.
+    let ignored = new Set<string>();
+    try {
+      if (inner.length) ignored = new Set(git(['check-ignore', '--no-index', '-z', '--stdin'], at, zeros(inner)).split('\0'));
+    } catch (error) {
+      if ((error as {status?: number}).status !== 1) throw error; // 1: it names none of them
+    }
+    return [...paths.filter((path) => !path.endsWith('/')), ...inner.filter((path) => !ignored.has(path))];
+  };
+  git(['update-index', '--add', '-z', '--stdin'], folder, zeros(list(folder, only.length ? only : ['.'])));
   return git(['write-tree'], folder).trim();
 });
 
@@ -105,15 +119,25 @@ export function restoreFactory(tree: string, folder: string) {
   git(['init', '--quiet'], folder);
 }
 
-/** The modules of a Factory in a temporary folder. Dagger adds each image it uses to the dagger.lock of a checkout, also one of a private project. */
+/** Saves the version of a Factory. */
+export const saveFactory = ({root}: Factory) => saveTree(root, ...parts);
+
+/**
+ * A Factory in a temporary folder. Dagger adds each image it uses to the dagger.lock of a checkout, also one of a private
+ * project. It doesn't need files.git, so that a call works also if nothing can be recorded.
+ */
 export function copyFactory({root, commit}: Factory): Factory {
   const copy = mkdtempSync(join(tmpdir(), 'factory-copy-'));
-  restoreFactory(saveTree(root, 'modules'), copy);
+  for (const part of parts) cpSync(join(root, part), join(copy, part), {recursive: true, filter: (path) => basename(path) !== 'node_modules'});
+  git(['init', '--quiet'], copy);
   return {root: copy, commit};
 }
 
-/** Starts a run and gives back its name, which can get a number: two never share a folder. Without a name, the record can't be written. */
-export const newRun = (name: string, run: Omit<Run, 'started'>) => attempt('This run', () => {
+/**
+ * Starts a run and gives back its name, which can get a number: two never share a folder. With `joins` it is this name, and
+ * the run can be there already. Without a name, the record can't be written.
+ */
+export const newRun = (name: string, run: Omit<Run, 'started'>, {joins = false} = {}) => attempt('This run', () => {
   mkdirSync(runsFolder(), {recursive: true, mode: 0o700});
   for (let n = 1; ; n++) {
     const unique = n === 1 ? name : `${name}-${n}`;
@@ -121,8 +145,9 @@ export const newRun = (name: string, run: Omit<Run, 'started'>) => attempt('This
     try {
       mkdirSync(folder, {mode: 0o700});
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'EEXIST') continue;
-      throw error;
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      if (joins) return name;
+      continue;
     }
     writeJson(join(folder, 'run.json'), {started: new Date().toISOString(), ...run});
     writeFileSync(join(folder, 'notes.md'), `# ${unique}\n\n- Was it merged?\n- What did you change first?\n- Which findings were wrong, and what was missed?\n`);
@@ -148,7 +173,7 @@ function openStep(run: string, module: string, flags: Record<string, string>, fa
     }
   }
   mkdirSync(join(folder, 'in'));
-  const step: Step = {module, flags: {}, factory: {tree: attempt('The version of Factory', () => saveTree(factory.root, 'modules')), commit: factory.commit}, started: ''};
+  const step: Step = {module, flags: {}, factory: {tree: factory.tree ?? attempt('The version of Factory', () => saveFactory(factory)), commit: factory.commit}, started: ''};
   for (const [flag, value] of Object.entries(flags)) {
     const kind = flagKinds[module]?.[flag];
     if (kind === undefined || kind === 'text' || kind === 'key' || isAddress(value)) step.flags[flag] = value;
@@ -209,8 +234,8 @@ export function checkFlags(module: string, flags: Flags) {
   for (const [flag, value] of Object.entries(flags)) {
     if (value === undefined) continue;
     const kind = flagKinds[module]?.[flag] ?? 'text';
-    // Dagger refuses it too, but only after it was written down.
-    if (kind === 'key' && !isAddress(value)) throw new Error(`--${flag} must say where the key is, such as env://OPENCODE_API_KEY`);
+    // It is written down, and the command of a `cmd://` can hold the key itself.
+    if (kind === 'key' && (!isAddress(value) || value.startsWith('cmd:'))) throw new Error(`--${flag} must say where the key is, such as env://OPENCODE_API_KEY, and can't be a command`);
     const isPath = kind !== 'text' && kind !== 'key' && !isAddress(value);
     if (isPath && !existsSync(value)) throw new Error(`--${flag}: there is no ${value}`);
     given[flag] = isPath ? resolve(value) : value;

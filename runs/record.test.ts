@@ -60,15 +60,15 @@ test('saves the files that a module sees, and every byte of them', () => {
   assert.deepEqual(files(restored(saveTree(temporary()))), []);
 });
 
-test('saves the files of a repository inside the source, also of one without commits', () => {
-  const source = folderWith({'a.txt': 'a', 'sub/b.txt': 'b', 'sub/.gitignore': 'c.txt\n', 'sub/c.txt': 'c', 'sub/deep/er/d.txt': 'd'});
+test('saves the files of a repository inside the source, also of one without commits, by every .gitignore', () => {
+  const source = folderWith({'.gitignore': '.env\nsub/build/\n', 'sub/.env': 'secret', 'sub/deep/.env': 'secret', 'sub/build/x': 'x', 'a.txt': 'a', 'sub/b.txt': 'b', 'sub/.gitignore': 'c.txt\n', 'sub/c.txt': 'c', 'sub/deep/er/d.txt': 'd'});
   const git = (folder: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {cwd: join(source, folder)});
   git('.', 'init', '--quiet');
   git('sub', 'init', '--quiet');
   git('sub', 'add', '--all');
   git('sub', 'commit', '--quiet', '--message', 'one');
   git('sub/deep', 'init', '--quiet');
-  assert.deepEqual(files(restored(saveTree(source))), ['a.txt', 'sub/.gitignore', 'sub/b.txt', 'sub/deep/er/d.txt']);
+  assert.deepEqual(files(restored(saveTree(source))), ['.gitignore', 'a.txt', 'sub/.gitignore', 'sub/b.txt', 'sub/deep/er/d.txt']);
 });
 
 test('several processes can save at once, also the first time', async () => {
@@ -106,7 +106,7 @@ test('keeps what went in and what came out, and only you can read it', async () 
   assert.ok(started <= ended);
   assert.deepEqual(files(restored(source)), ['a.js']);
   const version = files(restored(factory.tree));
-  assert.ok(version.includes('modules/align/main.dang') && version.every((file) => file.startsWith('modules/') && !file.includes('node_modules')));
+  assert.ok(version.includes('modules/align/main.dang') && version.includes('dagger.lock') && version.every((file) => /^modules\/|^dagger\.lock$/.test(file) && !file.includes('node_modules')));
   assert.equal(json(runs, 'one/run.json').by, 'call');
   for (const folder of ['', 'one', 'files.git']) assert.equal(statSync(join(runs, folder)).mode & 0o077, 0, folder);
 });
@@ -137,8 +137,14 @@ test('a key is never written down, and a wrong path stops before the call', asyn
   const diff = join(folderWith({diff: 'fine'}), 'diff');
   const run = newRun('three', {by: 'call'})!;
   await assert.rejects(record({module: 'review', run, flags: {diff, 'api-key': 'sk-123'}}), (error: Error) => /must say where the key is/.test(error.message) && !error.message.includes('sk-123'));
+  await assert.rejects(record({module: 'review', run, flags: {diff, 'api-key': 'cmd://echo sk-123'}}), /can't be a command/);
   await assert.rejects(record({module: 'review', run, flags: {diff: '/not/there'}}), /--diff: there is no/);
   assert.deepEqual(stepsOf(run), []);
+});
+
+test('calls that start a run by the same name share it', () => {
+  assert.deepEqual([1, 2].map(() => newRun('shared', {by: 'call'}, {joins: true})), ['shared', 'shared']);
+  assert.equal(newRun('shared', {by: 'climb'}), 'shared-2');
 });
 
 test('a record that cannot be written costs nothing', async (t) => {
@@ -173,6 +179,10 @@ test('the command adds steps to a run, and copies the result', () => {
   }
   // Not in this checkout, where Dagger would change dagger.lock. The copy is gone again.
   assert.ok(json(folder, 'out2/review.json').cwd !== root && !existsSync(json(folder, 'out2/review.json').cwd));
+  // Also if nothing can be recorded.
+  const unrecorded = spawnSync(process.execPath, [join(import.meta.dirname, 'call.ts'), 'review', '--diff', 'diff', '--out', 'out3'], {encoding: 'utf8', cwd: folder, env: {...process.env, FACTORY_RUNS: join(folder, 'diff')}});
+  assert.match(unrecorded.stderr, /Warning: This run was not recorded/);
+  assert.ok(existsSync(join(folder, 'out3/review.json')) && json(folder, 'out3/review.json').cwd !== root);
   const unnamed = command('review', '--diff', 'diff');
   assert.match(unnamed.stdout, /^Recorded: .*T\d{6}-review\/01-review\n/);
   assert.match(command('review', '--diff', 'diff', '--run', '../x').stderr, /--run can have/);

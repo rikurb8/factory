@@ -9,7 +9,7 @@ type Verify {
   """
   run(
     """
-    The project's files. What its .gitignore names is left out, as in a fresh checkout, and .git too.
+    The project's files. What its .gitignore names is left out, as in a fresh checkout, and every .git too.
     """
     source: Directory!,
     """
@@ -31,7 +31,7 @@ type Verify {
     """
     tests: String! = "",
   ): Directory! @cache(policy: FunctionCachePolicy.NEVER) {
-    let clean = directory.withDirectory(".", source, exclude: [".git"], gitignore: true)
+    let clean = directory.withDirectory(".", source, exclude: ["**/.git"], gitignore: true)
     let files = if (patch == null) { clean } else { clean.withPatchFile(patch) }
     let ready = prepare(environment, files)
     let globs = tests.split("\n").map { line => line.trimSpace }.filter { line => line != "" }

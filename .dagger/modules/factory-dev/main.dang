@@ -11,6 +11,7 @@ type FactoryDev {
       .withDirectory("/factory/runs", ws.directory("runs"))
       .withDirectory("/factory/site", ws.directory("site", include: ["*.ts"]))
       .withFile("/factory/.gitignore", ws.file(".gitignore"))
+      .withFile("/factory/dagger.lock", ws.file("dagger.lock"))
       .withFile("/factory/.github/gate-rules.json", ws.file(".github/gate-rules.json"))
       .withWorkdir("/factory")
       .withExec(["npm", "ci", "--ignore-scripts", "--prefix", "modules/implement/src"])
@@ -43,10 +44,10 @@ type FactoryDev {
   """
   verifyModule: Void @check {
     let result = verify.run(
-      source: directory.withNewFile("a.txt", "old\n").withNewFile(".gitignore", ".env\n").withNewFile(".env", "secret"),
+      source: directory.withNewFile("a.txt", "old\n").withNewFile(".gitignore", ".env\n").withNewFile(".env", "secret").withNewFile("sub/.git/config", "secret"),
       patch: directory.withNewFile("p", "--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n").file("p"),
       environment: container.from("node:26-bookworm-slim"),
-      checks: "grep new a.txt && test ! -e .env\necho 'one, two'; exit 3\n",
+      checks: "grep new a.txt && test ! -e .env && test ! -e sub/.git\necho 'one, two'; exit 3\n",
     )
     container.from("node:26-bookworm-slim")
       .withFile("/verify.json", result.file("verify.json"))

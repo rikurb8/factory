@@ -6,7 +6,7 @@ import {existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, s
 import {tmpdir} from 'node:os';
 import {basename, dirname, join, resolve} from 'node:path';
 import {parseArgs} from 'node:util';
-import {checkFlags, checkOnce, flagKinds, nameNow, newRun, record, restoreFactory, restoreTree, runsFolder, saveTree, stepsOf, thisFactory, type Factory, type Flags, type Run, type Step} from './record.ts';
+import {checkFlags, checkOnce, flagKinds, nameNow, newRun, record, restoreFactory, restoreTree, runsFolder, saveFactory, stepsOf, thisFactory, type Factory, type Flags, type Run, type Step} from './record.ts';
 
 type Side = 'as it was' | 'as it is now';
 /** One try of a step. `step`: the recorded one. `folder`: the step of the replay that holds this try. */
@@ -69,10 +69,13 @@ function contentOf(path: string): string {
   return hash.update(JSON.stringify(readdirSync(path).sort().map((name) => [name, contentOf(join(path, name))]))).digest('hex');
 }
 
-/** The step, and each later one that used its result, or a result of that. A step used what has the same content as one of its inputs. */
+/**
+ * The step, and each later one that used its result, or a result of that. A step used what has the same content as one of its
+ * inputs. A step in between that is no part of this can have returned the same, and still it counts.
+ */
 function onwardsFrom(first: Recorded, run: string): Recorded[] {
   const chain = [first];
-  /** Which step returned a content last. */
+  /** Which of them returned a content last. */
   const returned = new Map<string, {from: string; path: string}>();
   const names = stepsOf(run);
   for (const name of names.slice(names.indexOf(first.name))) {
@@ -81,9 +84,10 @@ function onwardsFrom(first: Recorded, run: string): Recorded[] {
     if (name !== first.name) {
       const links = readdirSync(join(folder, 'in')).flatMap((flag) => {
         const source = returned.get(contentOf(join(folder, 'in', flag)));
-        return source && chain.some(({name}) => name === source.from) ? [{flag, ...source}] : [];
+        return source ? [{flag, ...source}] : [];
       });
-      if (links.length) chain.push({name, folder, step: json(folder, 'step.json'), links});
+      if (!links.length) continue;
+      chain.push({name, folder, step: json(folder, 'step.json'), links});
     }
     const out = join(folder, 'out');
     if (existsSync(out)) for (const path of readdirSync(out, {recursive: true, encoding: 'utf8'})) returned.set(contentOf(join(out, path)), {from: name, path});
@@ -118,8 +122,8 @@ export async function replay(path: string, {times, onlyNew = false, onwards = fa
     return to;
   };
   try {
-    // A copy, so that you can go on editing. It also puts both sides in the same place, without the dagger.lock of this checkout.
-    const now = {tree: saveTree(factory.root, 'modules'), commit: factory.commit};
+    // A copy, so that you can go on editing. It also puts both sides in the same place.
+    const now = {tree: saveFactory(factory), commit: factory.commit};
     const sides: Side[] = onlyNew ? ['as it is now'] : ['as it was', 'as it is now'];
     const versionOf = (side: Side, {step}: Recorded) => (side === 'as it was' ? {tree: step.factory.tree!, commit: step.factory.commit} : now);
     const flagsOf = (side: Side, {name, folder, step}: Recorded): Record<string, string> => ({
@@ -137,7 +141,7 @@ export async function replay(path: string, {times, onlyNew = false, onwards = fa
     }));
     const count = calls.length * times;
     const most = calls.reduce((sum, cost) => sum + cost, 0) * times;
-    say(`${count} ${count === 1 ? 'call' : 'calls'} of ${chain.map(({name}) => name).join(', ')}. ${most ? `The agents may spend up to $${most.toFixed(2)}.` : 'None of them runs an agent.'}`);
+    say(`${count} ${count === 1 ? 'call' : 'calls'} of ${chain.map(({name}) => name).join(', ')}. ${most ? `The agents stop after about $${most.toFixed(2)} in all.` : 'None of them runs an agent.'}`);
     const run = newRun(nameNow(`replay-${source}-${name}`), {by: 'replay', replays: `${source}/${name}`});
     if (!run) throw new Error('a replay needs a place for its results');
     const out = join(runsFolder(), run);
@@ -173,7 +177,7 @@ export async function replay(path: string, {times, onlyNew = false, onwards = fa
           }
           const {tree, commit} = versionOf(side, recorded);
           const {result, step, seconds, why} = await record({
-            module, run, factory: {root: restored(tree, restoreFactory), commit},
+            module, run, factory: {root: restored(tree, restoreFactory), commit, tree},
             flags: {...flagsOf(side, recorded), ...Object.fromEntries(linked.map(({flag, result}) => [flag, result]))},
           });
           if (!why) results.set(name, result);
