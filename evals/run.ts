@@ -2,31 +2,25 @@
 // cents and needs OPENCODE_API_KEY, so CI doesn't run it. Run it after changing a prompt, a default model or how pi is
 // called. Models don't answer the same every time, so one pass can be luck: `--times` runs the cases that often.
 import assert from 'node:assert/strict';
-import {execFile, spawn} from 'node:child_process';
-import {closeSync, mkdtempSync, openSync, readFileSync} from 'node:fs';
+import {execFile} from 'node:child_process';
+import {mkdtempSync, readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {parseArgs, promisify} from 'node:util';
 import {models} from '../climb/climb.ts';
+import {call, nameNow, newRun, type Flags} from '../runs/record.ts';
 
 const root = join(import.meta.dirname, '..');
 const file = (path: string) => join(import.meta.dirname, 'cases', path);
 const out = mkdtempSync(join(tmpdir(), 'factory-evals-'));
 const node = 'node:26-bookworm';
 
+/** The run of each case, by its id. */
+const runs = new Map<string, string | undefined>();
 /** Calls a module and gives back the folder with its result. What Dagger prints goes to a file next to it. */
-async function run(id: string, module: string, args: Record<string, string>) {
-  const result = join(out, `${id}-${module}`);
-  const flags = Object.entries(args).flatMap(([key, value]) => [`--${key}`, value]);
-  // A file and not a pipe: Dagger can leave a Docker credential helper behind that keeps a pipe open, and then
-  // `execFile` waits for it after Dagger is done.
-  const log = openSync(`${result}.log`, 'w');
-  const code = await new Promise<number | null>((resolve, reject) => {
-    spawn('dagger', ['api', 'call', '-m', `./modules/${module}`, 'run', ...flags, '-o', result, '--progress=report'],
-      {cwd: root, timeout: 20 * 60_000, stdio: ['ignore', log, log]}).on('error', reject).on('exit', resolve);
-  }).finally(() => closeSync(log));
-  if (code !== 0) throw new Error(`${module} ${code === null ? 'was stopped' : 'failed'}, see ${result}.log\n${readFileSync(`${result}.log`, 'utf8').trim().slice(-2_000)}`);
-  return result;
+function run(id: string, module: string, flags: Flags, again = '') {
+  if (!runs.has(id)) runs.set(id, newRun(nameNow(`evals-${id}`), {by: 'evals'}));
+  return call({module, flags, run: runs.get(id), result: join(out, `${id}${again}-${module}`), minutes: 20});
 }
 const json = (dir: string, name: string) => JSON.parse(readFileSync(join(dir, name), 'utf8'));
 const key = {'api-key': 'env://OPENCODE_API_KEY'};
@@ -199,7 +193,7 @@ const cases: Record<string, (id: string) => Promise<string>> = {
     const asked = await run(id, 'align', {task: file('align/fork.md'), source, environment: node, ...key});
     const first = json(asked, 'brief.json');
     assert.equal(first.status, 'questions', JSON.stringify(first.brief));
-    const answered = await run(`${id}-again`, 'align', {task: file('align/answer.md'), source, session: join(asked, 'session'), environment: node, ...key});
+    const answered = await run(id, 'align', {task: file('align/answer.md'), source, session: join(asked, 'session'), environment: node, ...key}, '-again');
     const second = json(answered, 'brief.json');
     assert.equal(second.status, 'ready', JSON.stringify(second.brief?.questions));
     const done = await run(id, 'implement', {task: join(answered, 'brief.md'), source, environment: node, checks: 'npm test', ...key});

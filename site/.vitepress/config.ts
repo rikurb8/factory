@@ -12,7 +12,7 @@ export default defineConfig({
   base: '/factory/',
   cleanUrls: true,
   srcDir: '..',
-  srcExclude: ['*.md', '.*/**', 'climb/**', 'evals/**', 'github/**', 'site/**'],
+  srcExclude: ['*.md', '.*/**', 'climb/**', 'evals/**', 'github/**', 'runs/**', 'site/**'],
   rewrites: {'docs/:page.md': ':page.md', 'modules/:name/README.md': 'modules/:name.md'},
   // The pages are outside this folder, and would look for vue next to themselves.
   vite: {resolve: {alias: [{find: /^vue(?=$|\/)/, replacement: join(root, 'site/node_modules/vue')}]}},

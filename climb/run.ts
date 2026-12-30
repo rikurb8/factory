@@ -1,11 +1,11 @@
 // Climbs towards a goal with the implement, verify and judge modules:
 // `node climb/run.ts <goal.json> --source <folder> --environment <image>`. docs/climb.md says what a goal is, what the
 // other options are and what the result holds. It needs Dagger, and the key of the models' provider.
-import {spawn} from 'node:child_process';
-import {closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {parseArgs} from 'node:util';
+import {call as callModule, nameNow, newRun, type Flags} from '../runs/record.ts';
 import {checkJudges, checkProtected, climb, models, readGoal, toMarkdown, withoutProtected, type Result, type Steps} from './climb.ts';
 
 const usage = 'usage: node climb/run.ts <goal.json> --source <folder> --environment <image> [--out <folder>] [--rounds 5] [--max-cost 10] [--misses 3] [--minutes 30] [--model <pi model>] [--judges <pi model>,...] [--check-judges <pi model>,...] [--api-key env://OPENCODE_API_KEY] [--api-key-name <variable>]';
@@ -37,21 +37,10 @@ const source = resolve(options.source);
 checkProtected(goal.protect, source);
 if ('rubric' in goal.better) checkJudges({model: options.model, judges: options.judges, checkJudges: options['check-judges']});
 const out = options.out ? resolve(options.out) : mkdtempSync(join(tmpdir(), 'factory-climb-'));
-const root = join(import.meta.dirname, '..');
 
+const run = newRun(nameNow('climb'), {by: 'climb'});
 /** Calls a module, and gives back the folder with its result. What Dagger prints goes to a file next to it. */
-async function call(module: string, args: Record<string, string | undefined>, result: string) {
-  const flags = Object.entries(args).flatMap(([key, value]) => (value === undefined ? [] : [`--${key}`, value]));
-  // A file and not a pipe: Dagger can leave a Docker credential helper behind that keeps a pipe open, and then the
-  // child never ends. evals/run.ts does the same.
-  const log = openSync(`${result}.log`, 'w');
-  const code = await new Promise<number | null>((done, reject) => {
-    spawn('dagger', ['api', 'call', '-m', `./modules/${module}`, 'run', ...flags, '-o', result, '--progress=report'],
-      {cwd: root, timeout: (minutes + 20) * 60_000, stdio: ['ignore', log, log]}).on('error', reject).on('exit', done);
-  }).finally(() => closeSync(log));
-  if (code !== 0) throw new Error(`${module} ${code === null ? 'was stopped' : 'failed'}, see ${result}.log\n${readFileSync(`${result}.log`, 'utf8').trim().slice(-2_000)}`);
-  return result;
-}
+const call = (module: string, flags: Flags, result: string) => callModule({module, flags, run, result, minutes: minutes + 20});
 const json = (folder: string, name: string) => JSON.parse(readFileSync(join(folder, name), 'utf8'));
 // A patch can hold text that is not UTF-8. latin1 gives every byte back as it was.
 const readPatch = (path: string) => readFileSync(path, 'latin1');

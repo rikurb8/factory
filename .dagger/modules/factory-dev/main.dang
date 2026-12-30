@@ -3,15 +3,18 @@ The factory's own checks. They live apart from modules/, so projects that instal
 """
 type FactoryDev {
   test(ws: Workspace!): Void @check {
-    container.from("node:26-bookworm-slim")
-      .withDirectory("/factory/modules", ws.directory("modules", include: ["*/src/*.ts", "*/src/package*.json"]))
+    # Not the slim image, because runs/ needs git.
+    container.from("node:26-bookworm")
+      .withDirectory("/factory/modules", ws.directory("modules", include: ["*/main.dang", "*/src/*.ts", "*/src/package*.json"]))
       .withDirectory("/factory/github", ws.directory("github"))
       .withDirectory("/factory/climb", ws.directory("climb"))
+      .withDirectory("/factory/runs", ws.directory("runs"))
       .withDirectory("/factory/site", ws.directory("site", include: ["*.ts"]))
+      .withFile("/factory/.gitignore", ws.file(".gitignore"))
       .withFile("/factory/.github/gate-rules.json", ws.file(".github/gate-rules.json"))
       .withWorkdir("/factory")
       .withExec(["npm", "ci", "--ignore-scripts", "--prefix", "modules/implement/src"])
-      .withExec(["node", "--test", "modules/*/src/*.test.ts", "github/*.test.ts", "climb/*.test.ts", "site/*.test.ts"])
+      .withExec(["node", "--test", "modules/*/src/*.test.ts", "github/*.test.ts", "climb/*.test.ts", "runs/*.test.ts", "site/*.test.ts"])
       .sync
     null
   }
