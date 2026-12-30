@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {test} from 'node:test';
 import {toMarkdown as toBrief, type Report} from '../../align/src/align.ts';
 import {combine, maxBrief, maxDiff, readBrief, readOpinion, readRubric, reviewPrompt, toMarkdown} from './review.ts';
@@ -107,4 +111,32 @@ test('the markdown fits in a GitHub comment', () => {
   const markdown = toMarkdown(combine([readOpinion('a', reply('x'.repeat(100_000)))]));
   assert.ok(markdown.length < 65_536);
   assert.ok(markdown.endsWith('</details>\n'));
+});
+
+test('keeps the prompt and every reply, and shows a reply that is no review in the log', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'review-'));
+  const write = (name: string, text: string, mode?: number) => writeFileSync(join(folder, name), text, {mode});
+  mkdirSync(join(folder, 'in'));
+  cpSync(join(import.meta.dirname, 'review.ts'), join(folder, 'review.ts'));
+  write('rubric.ts', 'const REVIEW_RUBRIC = `R`;\n');
+  write('in/diff', 'the diff');
+  write('in/discussion', '');
+  // Keeps what it was asked, and answers with a file named after the model. The model "broken" fails after it.
+  write('pi', `#!/bin/sh\nmodel=$(basename "$8")\ncat > "${folder}/asked-$model-$$"\ncat "${folder}/$model"\ntest "$model" != broken\n`, 0o755);
+  const asked = (model: string) => readdirSync(folder).filter((name) => name.startsWith(`asked-${model}-`)).map((name) => readFileSync(join(folder, name), 'utf8'));
+  write('broken', 'Half an ans');
+  write('good', reply('Fine.'));
+  write('bad', 'I would rather not.');
+  const review = (...models: string[]) => spawnSync(process.execPath, [join(folder, 'review.ts'), join(folder, 'in'), join(folder, 'out'), ...models],
+    {encoding: 'utf8', env: {...process.env, PATH: `${folder}:${process.env.PATH}`}});
+  const read = (name: string) => readFileSync(join(folder, 'out', name), 'utf8');
+
+  assert.equal(review('p/good', 'p/bad').status, 0);
+  assert.match(read('prompt.md'), /<diff>\nthe diff\n/);
+  assert.deepEqual([...asked('good'), ...asked('bad')], [read('prompt.md'), read('prompt.md')]);
+  assert.deepEqual([read('replies/1-p-good.md'), read('replies/2-p-bad.md')], [reply('Fine.'), 'I would rather not.']);
+  const failed = review('p/bad');
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /review by p\/bad failed: .*\nI would rather not\./);
+  assert.match(review('p/broken').stderr, /review by p\/broken failed: [\s\S]*Half an ans/);
 });

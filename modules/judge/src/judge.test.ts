@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {test} from 'node:test';
 import {combine, judgePrompt, maxVersion, readRubric, readVote, toMarkdown, type Side, type Vote} from './judge.ts';
 
@@ -76,4 +80,31 @@ test('the report says what is missing and fits in a GitHub comment, however long
   assert.ok(markdown.length < 65_536, `${markdown.length}`);
   assert.match(markdown, /\*\*Incomplete:\*\* a person should look\. .*These did not answer: n with a first\./);
   assert.match(markdown, /Only the first 100000 characters of a version were judged\./);
+});
+
+test('keeps the prompt and every reply, and shows a reply that is no vote in the log', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'judge-'));
+  const write = (name: string, text: string, mode?: number) => writeFileSync(join(folder, name), text, {mode});
+  mkdirSync(join(folder, 'in'));
+  for (const name of ['rubric', 'a', 'b']) write(`in/${name}`, `the ${name}`);
+  // Keeps what it was asked, and answers with a file named after the model. The model "broken" fails after it.
+  write('pi', `#!/bin/sh\nmodel=$(basename "$8")\ncat > "${folder}/asked-$model-$$"\ncat "${folder}/$model"\ntest "$model" != broken\n`, 0o755);
+  const asked = (model: string) => readdirSync(folder).filter((name) => name.startsWith(`asked-${model}-`)).map((name) => readFileSync(join(folder, name), 'utf8'));
+  write('broken', 'Half an ans');
+  write('good', reply('neither'));
+  write('bad', 'I would rather not.');
+  const judge = (...models: string[]) => spawnSync(process.execPath, [join(import.meta.dirname, 'judge.ts'), join(folder, 'in'), join(folder, 'out'), ...models],
+    {encoding: 'utf8', env: {...process.env, PATH: `${folder}:${process.env.PATH}`}});
+  const read = (name: string) => readFileSync(join(folder, 'out', name), 'utf8');
+
+  assert.equal(judge('p/good', 'p/bad').status, 0);
+  const other = judgePrompt({rubric: 'the rubric', first: 'the b', second: 'the a'});
+  assert.equal(read('prompt.md'), judgePrompt({rubric: 'the rubric', first: 'the a', second: 'the b'}));
+  assert.deepEqual(asked('good').sort(), [read('prompt.md'), other].sort());
+  assert.deepEqual(readdirSync(join(folder, 'out/replies')), ['1-p-good-a-first.md', '2-p-good-b-first.md', '3-p-bad-a-first.md', '4-p-bad-b-first.md']);
+  assert.equal(read('replies/3-p-bad-a-first.md'), 'I would rather not.');
+  const failed = judge('p/bad');
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /p\/bad with a first failed: .*\nI would rather not\./);
+  assert.match(judge('p/broken').stderr, /p\/broken with a first failed: [\s\S]*Half an ans/);
 });

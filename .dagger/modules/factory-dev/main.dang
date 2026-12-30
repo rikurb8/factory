@@ -3,15 +3,19 @@ The factory's own checks. They live apart from modules/, so projects that instal
 """
 type FactoryDev {
   test(ws: Workspace!): Void @check {
-    container.from("node:26-bookworm-slim")
-      .withDirectory("/factory/modules", ws.directory("modules", include: ["*/src/*.ts", "*/src/package*.json"]))
+    # Not the slim image, because runs/ needs git.
+    container.from("node:26-bookworm")
+      .withDirectory("/factory/modules", ws.directory("modules", include: ["*/main.dang", "*/src/*.ts", "*/src/package*.json"]))
       .withDirectory("/factory/github", ws.directory("github"))
       .withDirectory("/factory/climb", ws.directory("climb"))
+      .withDirectory("/factory/runs", ws.directory("runs"))
       .withDirectory("/factory/site", ws.directory("site", include: ["*.ts"]))
+      .withFile("/factory/.gitignore", ws.file(".gitignore"))
+      .withFile("/factory/dagger.lock", ws.file("dagger.lock"))
       .withFile("/factory/.github/gate-rules.json", ws.file(".github/gate-rules.json"))
       .withWorkdir("/factory")
       .withExec(["npm", "ci", "--ignore-scripts", "--prefix", "modules/implement/src"])
-      .withExec(["node", "--test", "modules/*/src/*.test.ts", "github/*.test.ts", "climb/*.test.ts", "site/*.test.ts"])
+      .withExec(["node", "--test", "modules/*/src/*.test.ts", "github/*.test.ts", "climb/*.test.ts", "runs/*.test.ts", "site/*.test.ts"])
       .sync
     null
   }
@@ -40,10 +44,10 @@ type FactoryDev {
   """
   verifyModule: Void @check {
     let result = verify.run(
-      source: directory.withNewFile("a.txt", "old\n").withNewFile(".gitignore", ".env\n").withNewFile(".env", "secret"),
+      source: directory.withNewFile("a.txt", "old\n").withNewFile(".gitignore", ".env\n").withNewFile(".env", "secret").withNewFile("sub/.git/config", "secret"),
       patch: directory.withNewFile("p", "--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n").file("p"),
       environment: container.from("node:26-bookworm-slim"),
-      checks: "grep new a.txt && test ! -e .env\necho 'one, two'; exit 3\n",
+      checks: "grep new a.txt && test ! -e .env && test ! -e sub/.git\necho 'one, two'; exit 3\n",
     )
     container.from("node:26-bookworm-slim")
       .withFile("/verify.json", result.file("verify.json"))

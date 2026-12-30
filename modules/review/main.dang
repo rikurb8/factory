@@ -3,7 +3,7 @@ Reviews a diff with one or more models that have no tools, so text in the diff c
 """
 type Review {
   """
-  Reviews a diff. The result holds review.json (for scripts) and review.md (for people).
+  Reviews a diff. The result holds review.json (for scripts), review.md (for people), prompt.md and replies/.
   Every call asks the models again, also for a diff seen before. Fails if no model gave a usable review.
   """
   run(

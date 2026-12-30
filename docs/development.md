@@ -8,6 +8,7 @@ How to work on Factory itself.
 | --- | --- |
 | `modules/` | The modules other projects use. `main.dang` connects containers, and `src/` holds the logic and its tests. |
 | `climb/` | The script that runs modules in rounds |
+| `runs/` | [Records](record-and-replay.md) each call of a module, also for `climb` and `evals`, and replays it |
 | `github/` | Reads from GitHub what the modules need: the facts for the gate, the brief for the review |
 | `.github/workflows/` | Review and gate on PRs, CI, and the deploy of this site |
 | `evals/` | Cases with a known answer, for real models |
@@ -31,6 +32,9 @@ node evals/run.ts --times 5                              # how often each case p
 Tests can't tell you if a prompt works. So after changing a prompt, a default model or how pi is called, run the
 [evals](../evals/run.ts), with `--times`: a model doesn't answer the same every time, so one pass can be luck. They need
 `OPENCODE_API_KEY`, and CI doesn't run them. When something goes wrong with a real change, turn it into a case.
+
+To try a new prompt or model on a change you already had, [replay the step](record-and-replay.md): it runs the old version
+and the new one next to each other.
 
 ## Add a module
 

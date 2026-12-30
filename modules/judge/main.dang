@@ -4,7 +4,7 @@ run anything.
 """
 type Judge {
   """
-  Compares two versions. The result holds judge.json (for scripts) and judge.md (for people). Each model is asked twice,
+  Compares two versions. The result holds judge.json (for scripts), judge.md (for people), prompt.md and replies/. Each model is asked twice,
   with the versions in both orders, and one wins only if every answer is for it. Every call asks the models again.
   Fails if no model gave a usable answer.
   """

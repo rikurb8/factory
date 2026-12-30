@@ -96,7 +96,11 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.change.outputs.artifact }}
-          path: out
+          # Not the prompt and the replies, which are for finding out why a review went wrong.
+          path: |
+            out/review.json
+            out/review.md
+            out/brief.md
           retention-days: 7
 
   # Can write to the PR, so it only posts the text.

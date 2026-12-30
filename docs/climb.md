@@ -97,6 +97,9 @@ Without `--out` the result goes to a new temporary folder, and the first line pr
 - `climb.md`: the same for people.
 - `start/`, `round-1/`, …, `check/`: the task, and what each module gave back.
 
+Each call is also [recorded](record-and-replay.md) outside this folder, so you can run a step again with another prompt or
+model.
+
 Each of `rounds` has `kept`, `why`, `summary` (what the agent wrote), `cost` and, for a number, `score`.
 
 | `status` | What happened | What to do |
@@ -112,9 +115,9 @@ what a climb had when it was stopped is still there.
 
 ## What it can reach
 
-The script reads the goal and the source, and writes to its result folder. It has no access to GitHub, and neither have
-the modules. The task of a round holds what earlier agents wrote and what judges answered, which is untrusted text, and it
-goes to an agent that can do no more than `implement` allows.
+The script reads the goal and the source, and writes to its result folder and to the folder of recorded runs. It has no
+access to GitHub, and neither have the modules. The task of a round holds what earlier agents wrote and what judges
+answered, which is untrusted text, and it goes to an agent that can do no more than `implement` allows.
 
 ## Limits
 
