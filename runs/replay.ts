@@ -71,28 +71,34 @@ function contentOf(path: string): string {
 
 /**
  * The step, and each later one that used its result, or a result of that. A step used what has the same content as one of its
- * inputs. A step in between that is no part of this can have returned the same, and still it counts.
+ * inputs. `unsure`: where a step that is no part of this returned the same, so that it could be the one that was used.
  */
-function onwardsFrom(first: Recorded, run: string): Recorded[] {
+function onwardsFrom(first: Recorded, run: string) {
   const chain = [first];
+  const unsure: string[] = [];
   /** Which of them returned a content last. */
   const returned = new Map<string, {from: string; path: string}>();
-  const names = stepsOf(run);
-  for (const name of names.slice(names.indexOf(first.name))) {
+  /** The same for the other steps. */
+  const elsewhere = new Map<string, string>();
+  for (const name of stepsOf(run)) {
     const folder = join(runsFolder(), run, name);
     if (!existsSync(join(folder, 'step.json'))) continue;
-    if (name !== first.name) {
-      const links = readdirSync(join(folder, 'in')).flatMap((flag) => {
-        const source = returned.get(contentOf(join(folder, 'in', flag)));
-        return source ? [{flag, ...source}] : [];
-      });
-      if (!links.length) continue;
-      chain.push({name, folder, step: json(folder, 'step.json'), links});
-    }
+    const links = readdirSync(join(folder, 'in')).flatMap((flag) => {
+      const content = contentOf(join(folder, 'in', flag));
+      const source = returned.get(content);
+      if (!source) return [];
+      if (elsewhere.has(content)) unsure.push(`${name} may have used ${elsewhere.get(content)} and not ${source.from}: they returned the same.`);
+      return [{flag, ...source}];
+    });
+    if (links.length) chain.push({name, folder, step: json(folder, 'step.json'), links});
     const out = join(folder, 'out');
-    if (existsSync(out)) for (const path of readdirSync(out, {recursive: true, encoding: 'utf8'})) returned.set(contentOf(join(out, path)), {from: name, path});
+    if (existsSync(out)) for (const path of readdirSync(out, {recursive: true, encoding: 'utf8'})) {
+      const content = contentOf(join(out, path));
+      if (links.length || name === first.name) returned.set(content, {from: name, path});
+      else elsewhere.set(content, name);
+    }
   }
-  return chain;
+  return {chain, unsure};
 }
 
 export type Options = {times: number; onlyNew?: boolean; onwards?: boolean; flags?: Flags; factory?: Factory; say?: (text: string) => void};
@@ -104,7 +110,7 @@ export async function replay(path: string, {times, onlyNew = false, onwards = fa
   if (folder !== join(runsFolder(), source, name) || !existsSync(join(folder, 'step.json'))) throw new Error(`there is no step ${path} in ${runsFolder()}`);
   const first: Recorded = {name, folder, step: json(folder, 'step.json'), links: []};
   if (onwards && (json(runsFolder(), source, 'run.json') as Run).by !== 'call') throw new Error('--onwards works only in runs of runs/call.ts: in the others a script decided between the steps');
-  const chain = onwards ? onwardsFrom(first, source) : [first];
+  const {chain, unsure} = onwards ? onwardsFrom(first, source) : {chain: [first], unsure: []};
   for (const {name, step} of chain) {
     if (step.missing) throw new Error(`${name} can't run again: --${step.missing.join(' and --')} could not be recorded`);
     if (!step.factory.tree && !onlyNew) throw new Error(`the version of Factory of ${name} could not be recorded, so only --only-new works`);
@@ -148,7 +154,8 @@ export async function replay(path: string, {times, onlyNew = false, onwards = fa
     say(`Replay: ${out}`);
 
     const same = !onlyNew && !Object.keys(given).length && chain.every(({step}) => step.factory.tree === now.tree);
-    if (same) say('Both sides are the same: the modules did not change, and you gave no flags.');
+    const notes = [...(same ? ['Both sides are the same: the modules did not change, and you gave no flags.'] : []), ...unsure];
+    for (const note of notes) say(note);
     const about = sides.map((side) => {
       const versions = new Map((side === 'as it was' ? chain.map((recorded) => versionOf(side, recorded)) : [now]).map((version) => [version.tree, version]));
       return `- ${side}: ${[...versions.values()].map(({tree, commit}) => `modules in \`${tree}\`, commit ${commit ?? 'unknown'}`).join('; ')}${side === 'as it was' ? '' : Object.entries(given).map(([flag, value]) => `, \`--${flag} ${value}\``).join('')}`;
@@ -160,7 +167,7 @@ export async function replay(path: string, {times, onlyNew = false, onwards = fa
       rows.push(row);
       rows.sort((a, b) => place(a) - place(b) || a.try - b.try);
       writeFileSync(join(out, 'replay.json'), JSON.stringify({replays: `${source}/${name}`, now: {...now, flags: given}, rows}, null, 2) + '\n');
-      writeFileSync(join(out, 'replay.md'), `# Replay of ${source}/${name}\n\n${about}\n${same ? '\nBoth sides are the same.\n' : ''}\n${toTable(rows)}`);
+      writeFileSync(join(out, 'replay.md'), `# Replay of ${source}/${name}\n\n${about}\n\n${notes.map((note) => `${note}\n\n`).join('')}${toTable(rows)}`);
     };
     // Both sides at once, so that a slow hour of the provider is the same for both. With more at once it refuses requests.
     for (let n = 1; n <= times; n++) {

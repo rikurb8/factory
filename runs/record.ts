@@ -128,7 +128,8 @@ export const saveFactory = ({root}: Factory) => saveTree(root, ...parts);
  */
 export function copyFactory({root, commit}: Factory): Factory {
   const copy = mkdtempSync(join(tmpdir(), 'factory-copy-'));
-  for (const part of parts) cpSync(join(root, part), join(copy, part), {recursive: true, filter: (path) => basename(path) !== 'node_modules'});
+  // With .gitignore, because what it names must not be saved from the copy either.
+  for (const part of [...parts, '.gitignore']) cpSync(join(root, part), join(copy, part), {recursive: true, filter: (path) => basename(path) !== 'node_modules'});
   git(['init', '--quiet'], copy);
   return {root: copy, commit};
 }

@@ -130,11 +130,12 @@ test('onwards runs each later step that used the result, or a result of that', a
   assert.match(rows[7].ended, /new saw .*worse another task/s);
 });
 
-test('onwards counts a result also if a step in between returned the same', async () => {
+test('onwards counts a result also if a step in between returned the same, and says so', async () => {
   const verify: [string, Record<string, string>] = ['verify', {source: '/source'}];
   const run = await recorded([verify, verify, ['gate', {facts: '/diff', rules: '/diff', proof: '01-verify/out/verify.json'}]]);
   await again(`${run}/01-verify`, {onwards: true, times: 1});
   assert.equal(said[0], '4 calls of 01-verify, 03-gate. None of them runs an agent.');
+  assert.ok(said.includes('03-gate may have used 02-verify and not 01-verify: they returned the same.'));
 });
 
 test('onwards leaves out what a failed step gave nothing to, and is only for runs of the command', async () => {

@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {test} from 'node:test';
 import {fakeDagger, temporary} from './faux.ts';
-import {call, flagKinds, newRun, record, restoreTree, saveTree, stepsOf} from './record.ts';
+import {call, copyFactory, flagKinds, newRun, record, restoreTree, saveFactory, saveTree, stepsOf} from './record.ts';
 
 const root = join(import.meta.dirname, '..');
 // It answers with its flags. With `fail` in the diff it says so and fails.
@@ -140,6 +140,13 @@ test('a key is never written down, and a wrong path stops before the call', asyn
   await assert.rejects(record({module: 'review', run, flags: {diff, 'api-key': 'cmd://echo sk-123'}}), /can't be a command/);
   await assert.rejects(record({module: 'review', run, flags: {diff: '/not/there'}}), /--diff: there is no/);
   assert.deepEqual(stepsOf(run), []);
+});
+
+test('a copy of Factory is the same version, without what .gitignore names', () => {
+  const factory = {root: folderWith({'.gitignore': '*.local\nnode_modules\n', 'dagger.lock': '', 'modules/a/main.dang': 'a', 'modules/a/key.local': 'secret', 'modules/a/node_modules/x': 'x'})};
+  const copy = copyFactory(factory);
+  assert.equal(saveFactory(copy), saveFactory(factory));
+  assert.deepEqual(files(restored(saveFactory(copy))), ['dagger.lock', 'modules/a/main.dang']);
 });
 
 test('calls that start a run by the same name share it', () => {

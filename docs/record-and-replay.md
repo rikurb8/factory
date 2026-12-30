@@ -99,8 +99,9 @@ It names no winner. Read the results in the folders.
 **How `--onwards` finds the later steps:** a step used a result if one of its inputs has the same content as a file or
 folder that one of these steps returned. So a brief that you corrected before you passed it on doesn't count, and
 neither does anything that you gave as `--source`, such as a project to which you applied the patch yourself. If a step
-gave nothing to go on with, the steps after it are left out, and the table says so. It works for runs of `call.ts`. In a
-climb the script decides between the steps, so there you replay single steps.
+in between returned the same, the replay says that it can't be sure. If a step gave nothing to go on with, the steps
+after it are left out, and the table says so. It works for runs of `call.ts`. In a climb the script decides between the
+steps, so there you replay single steps.
 
 ## Decisions
 
