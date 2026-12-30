@@ -30,6 +30,9 @@ it has reached real goals. Write down for it too:
 - which goals it reached, and after how many rounds and dollars
 - where an agent fitted its change to the measure, or `judge` chose the worse version
 
+Call them with [`runs/call.ts`](record-and-replay.md) for this. It keeps each call, with a place for your notes, so you can
+run a step again when you have a better prompt. Read about 30 of these runs before you build anything on top of them.
+
 Turn what goes wrong into cases in `evals/`.
 
 ## Later
@@ -42,8 +45,6 @@ Turn what goes wrong into cases in `evals/`.
 - **Hooking up:** `gate.yml` posts a verdict on a PR when a person starts it. Open: what starts a run, how many rounds of
   fixing, where sessions are kept. Pushes with the default `GITHUB_TOKEN` don't start other workflows, so this needs a
   GitHub App or explicit starts.
-- **[Record and replay](record-and-replay.md):** keep each call of a module, and run an old step again with a new prompt or
-  model. This is next.
 - **A limit on network access** for `implement` and `align`, before it runs without a person watching.
 
 ## Towards merging automatically

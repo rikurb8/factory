@@ -37,7 +37,7 @@ const writeJson = (path: string, value: unknown) => writeFileSync(path, JSON.str
 const isAddress = (value: string) => value.includes('://');
 
 /** Keeping a record must never cost a result, so what goes wrong with it is only said. */
-function attempt<T>(what: string, action: () => T): T | undefined {
+export function attempt<T>(what: string, action: () => T): T | undefined {
   try {
     return action();
   } catch (error) {
@@ -103,6 +103,13 @@ export const restoreTree = (tree: string, folder: string) => withFiles((git) => 
 export function restoreFactory(tree: string, folder: string) {
   restoreTree(tree, folder);
   git(['init', '--quiet'], folder);
+}
+
+/** The modules of a Factory in a temporary folder. Dagger adds each image it uses to the dagger.lock of a checkout, also one of a private project. */
+export function copyFactory({root, commit}: Factory): Factory {
+  const copy = mkdtempSync(join(tmpdir(), 'factory-copy-'));
+  restoreFactory(saveTree(root, 'modules'), copy);
+  return {root: copy, commit};
 }
 
 /** Starts a run and gives back its name, which can get a number: two never share a folder. Without a name, the record can't be written. */

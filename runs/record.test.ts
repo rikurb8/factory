@@ -13,7 +13,7 @@ const runs = fakeDagger(`
   console.log('called ' + module);
   if (flags.diff && fs.readFileSync(flags.diff, 'utf8') === 'fail') process.exit(3);
   fs.mkdirSync(out + '/replies', {recursive: true});
-  fs.writeFileSync(out + '/review.json', JSON.stringify(flags));
+  fs.writeFileSync(out + '/review.json', JSON.stringify({...flags, cwd: process.cwd()}));
   if (flags.session) fs.cpSync(flags.session, out + '/session', {recursive: true});
 `);
 /** Writes files into a new folder, by path. */
@@ -171,10 +171,14 @@ test('the command adds steps to a run, and copies the result', () => {
     assert.equal(status, 0, stderr);
     assert.match(stdout, new RegExp(`^Recorded: .*/five/0${n}-review\nResult: .*/out${n}\n$`));
   }
-  assert.ok(existsSync(join(folder, 'out2/review.json')));
+  // Not in this checkout, where Dagger would change dagger.lock. The copy is gone again.
+  assert.ok(json(folder, 'out2/review.json').cwd !== root && !existsSync(json(folder, 'out2/review.json').cwd));
   const unnamed = command('review', '--diff', 'diff');
   assert.match(unnamed.stdout, /^Recorded: .*T\d{6}-review\/01-review\n/);
   assert.match(command('review', '--diff', 'diff', '--run', '../x').stderr, /--run can have/);
   assert.match(command('review', '--dif', 'diff').stderr, /Unknown option/);
+  const before = readdirSync(runs);
+  assert.match(command('review', '--diff', 'typo').stderr, /there is no typo/);
+  assert.deepEqual(readdirSync(runs), before);
   assert.match(command('nothing').stderr, /usage/);
 });

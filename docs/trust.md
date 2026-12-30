@@ -21,7 +21,8 @@ None of them gets git credentials, a GitHub token or access to the Dagger API.
 ## What you have to take care of
 
 - **Secrets in files.** Align and implement can read all files that `.gitignore` doesn't name, and send them to the model's
-  provider. Review and judge send what you give them.
+  provider. Review and judge send what you give them. `climb` and `runs/call.ts` also
+  [keep a copy](record-and-replay.md#limits) of all of it on your machine.
 - **The network.** Nothing limits where the agent, or code that a check runs, can connect. Watch align and
   implement when you run them on text from people you don't know.
 - **The brief.** It can hold text from the task and the project, implement does what it says, and review compares the change with it.
