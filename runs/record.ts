@@ -99,6 +99,12 @@ export const restoreTree = (tree: string, folder: string) => withFiles((git) => 
   git(['checkout-index', '--all'], folder);
 });
 
+/** A saved version of Factory in an empty folder. Dagger loads a module that uses another one only inside a git repository. */
+export function restoreFactory(tree: string, folder: string) {
+  restoreTree(tree, folder);
+  git(['init', '--quiet'], folder);
+}
+
 /** Starts a run and gives back its name, which can get a number: two never share a folder. Without a name, the record can't be written. */
 export const newRun = (name: string, run: Omit<Run, 'started'>) => attempt('This run', () => {
   mkdirSync(runsFolder(), {recursive: true, mode: 0o700});
@@ -183,8 +189,8 @@ export type Call = {
 /** `step`: its folder in the run, if it was recorded. `why`: how it failed, if it did. */
 export type Called = {result: string; step?: string; seconds: number; why?: string};
 
-/** Calls a module and records it. It fails only if the flags make no sense or Dagger can't be started. */
-export async function record({module, flags, run, result, minutes, factory = thisFactory()}: Call): Promise<Called> {
+/** The flags that are there, with whole paths. Fails if a path doesn't exist, or if a key is written out. */
+export function checkFlags(module: string, flags: Flags) {
   const given: Record<string, string> = {};
   for (const [flag, value] of Object.entries(flags)) {
     if (value === undefined) continue;
@@ -195,7 +201,12 @@ export async function record({module, flags, run, result, minutes, factory = thi
     if (isPath && !existsSync(value)) throw new Error(`--${flag}: there is no ${value}`);
     given[flag] = isPath ? resolve(value) : value;
   }
+  return given;
+}
 
+/** Calls a module and records it. It fails only if the flags make no sense or Dagger can't be started. */
+export async function record({module, flags, run, result, minutes, factory = thisFactory()}: Call): Promise<Called> {
+  const given = checkFlags(module, flags);
   const recorded = run === undefined ? undefined : attempt(`This call of ${module}`, () => openStep(run, module, given, factory));
   const step = recorded?.folder;
   const own = result ?? join(step ?? mkdtempSync(join(tmpdir(), `factory-${module}-`)), 'out');
