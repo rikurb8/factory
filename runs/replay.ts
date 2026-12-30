@@ -2,7 +2,7 @@
 // [--onwards] [flags of the module]`. As it was means with the recorded version of Factory and the recorded flags, and as it is now with
 // this checkout and the flags you give. docs/record-and-replay.md says how to use it.
 import {createHash} from 'node:crypto';
-import {existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {basename, dirname, join, resolve} from 'node:path';
 import {parseArgs} from 'node:util';
@@ -65,7 +65,9 @@ type Recorded = {name: string; folder: string; step: Step; links: {flag: string;
 /** The same for two files, or two folders, that hold the same. */
 function contentOf(path: string): string {
   const hash = createHash('sha256');
-  if (!statSync(path).isDirectory()) return hash.update(readFileSync(path)).digest('hex');
+  const kind = lstatSync(path);
+  if (kind.isSymbolicLink()) return hash.update(`link to ${readlinkSync(path)}`).digest('hex'); // it can lead nowhere
+  if (!kind.isDirectory()) return hash.update(readFileSync(path)).digest('hex');
   return hash.update(JSON.stringify(readdirSync(path).sort().map((name) => [name, contentOf(join(path, name))]))).digest('hex');
 }
 

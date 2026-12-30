@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {cpSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {fakeDagger, temporary} from './faux.ts';
@@ -133,6 +133,7 @@ test('onwards runs each later step that used the result, or a result of that', a
 test('onwards counts a result also if a step in between returned the same, and says so', async () => {
   const verify: [string, Record<string, string>] = ['verify', {source: '/source'}];
   const run = await recorded([verify, verify, ['gate', {facts: '/diff', rules: '/diff', proof: '01-verify/out/verify.json'}]]);
+  symlinkSync('nowhere', join(runs, run, '02-verify/out/link'));
   await again(`${run}/01-verify`, {onwards: true, times: 1});
   assert.equal(said[0], '4 calls of 01-verify, 03-gate. None of them runs an agent.');
   assert.ok(said.includes('03-gate may have used 02-verify and not 01-verify: they returned the same.'));
