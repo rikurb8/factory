@@ -8,9 +8,9 @@ import {basename, join, resolve} from 'node:path';
 type Kind = 'file' | 'folder' | 'source' | 'key' | 'text';
 /** What each flag of a module takes. A test compares it with the parameters in main.dang. */
 export const flagKinds: Record<string, Record<string, Kind>> = {
-  align: {task: 'file', source: 'source', session: 'folder', environment: 'text', model: 'text', 'api-key': 'key', 'api-key-name': 'text', minutes: 'text', 'max-cost': 'text'},
-  implement: {task: 'file', source: 'source', patch: 'file', session: 'folder', environment: 'text', checks: 'text', model: 'text', 'api-key': 'key', 'api-key-name': 'text', minutes: 'text', 'max-cost': 'text'},
-  verify: {source: 'source', patch: 'file', environment: 'text', checks: 'text', tests: 'text'},
+  align: {task: 'file', source: 'source', session: 'folder', environment: 'text', setup: 'text', model: 'text', 'api-key': 'key', 'api-key-name': 'text', minutes: 'text', 'max-cost': 'text'},
+  implement: {task: 'file', source: 'source', patch: 'file', session: 'folder', environment: 'text', setup: 'text', checks: 'text', model: 'text', 'api-key': 'key', 'api-key-name': 'text', minutes: 'text', 'max-cost': 'text'},
+  verify: {source: 'source', patch: 'file', environment: 'text', setup: 'text', checks: 'text', tests: 'text'},
   review: {diff: 'file', discussion: 'file', brief: 'file', models: 'text', 'api-key': 'key', 'api-key-name': 'text'},
   judge: {rubric: 'file', a: 'file', b: 'file', models: 'text', 'api-key': 'key', 'api-key-name': 'text'},
   gate: {facts: 'file', rules: 'file', review: 'file', proof: 'file'},

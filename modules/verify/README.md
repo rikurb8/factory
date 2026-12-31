@@ -11,6 +11,7 @@ dagger api call -m github.com/rikurb8/factory/modules/verify run \
 
 - `--checks`: one command per line. Each runs with `sh` on its own fresh copy, so none can influence another. Put anything
   longer in a script in the project.
+- `--setup`: optional. Commands that [prepare the environment](#prepare-the-environment) once, for all checks.
 - `--patch`: optional. If it does not apply, the call fails.
 - `--tests`: optional. Which files are tests, as globs, one per line: `'**/*.test.js'`. Then you also learn if
   [a test covers the change](#does-a-test-cover-the-change).
@@ -39,6 +40,24 @@ such as a refactoring. So `passed` doesn't depend on it.
 Read the output of the failed run, which is in the result. It should fail because of what the change is about. A missing
 package or a function that doesn't exist yet also makes it fail, and proves less.
 
+## Prepare the environment
+
+Each check starts from a fresh copy, so one that downloads its tools or packages does that every time. `--setup` does it
+once:
+
+```sh
+... --setup 'npm ci' --checks $'npm ci && npm test\nnpm ci && npm run lint'
+```
+
+- It runs with `sh -e` before the checks and as the same user, on the source without the patch. If a command fails, the
+  call fails.
+- Only what it writes outside the project is kept, such as a download or a cache in the home folder. The project is a
+  fresh copy for each check again: there is no `node_modules` from the setup, but npm finds the packages in its cache.
+- Dagger keeps the result as long as the environment, the source and the commands stay the same. So the first call for a
+  version of the source pays for it, and the calls for each patch after that don't. For an Android app whose check
+  downloads Gradle and the SDK, the first call took 90 seconds and the next 20. Without a setup each took 140.
+- A variable that it exports is gone afterwards. A check sets its own.
+
 ## Result
 
 `verify.json` holds `passed` and `checks`, each with `command`, `passed`, `exitCode` and the last 20,000 characters of
@@ -58,4 +77,7 @@ A failed check does not fail the call, so scripts have to read `passed`. No chec
   `dagger check` does not work as a check.
 - There is no time limit. Set one on the job that calls it.
 - Files that `.gitignore` names and `.git` are left out, as in a fresh checkout without history.
+- With `--setup` a check no longer starts from nothing. A tool that keeps results, such as Gradle with its build cache,
+  can answer from what the setup left, for files it takes to be the same. And what a setup downloaded stays as it was,
+  also if there is something newer.
 - A check that prints gigabytes can exhaust the memory of the job.

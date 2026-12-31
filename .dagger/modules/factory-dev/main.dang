@@ -105,6 +105,84 @@ type FactoryDev {
   }
 
   """
+  Runs the verify module with `setup`: every run of a check finds what it left outside the project, and a fresh project.
+  """
+  verifySetup: Void @check {
+    let patch = """
+      --- a/a.txt
+      +++ b/a.txt
+      @@ -1 +1 @@
+      -old
+      +new
+      --- /dev/null
+      +++ b/a.test.sh
+      @@ -0,0 +1 @@
+      +grep new a.txt
+      """
+    let result = verify.run(
+      source: directory.withNewFile("a.txt", "old\n"),
+      patch: directory.withNewFile("p", patch + "\n").file("p"),
+      environment: container.from("alpine:3.22"),
+      setup: "cp a.txt /saw\ntouch made\n",
+      checks: "cat /saw && test ! -e made && sh a.test.sh\n",
+      tests: "*.test.sh\n",
+    )
+    container.from("node:26-bookworm-slim")
+      .withFile("/verify.json", result.file("verify.json"))
+      .withNewFile("/check.mjs", """
+        import assert from 'node:assert/strict';
+        import {readFileSync} from 'node:fs';
+        const {passed, checks} = JSON.parse(readFileSync('/verify.json', 'utf8'));
+        assert.equal(passed, true);
+        assert.deepEqual(checks.map(({exitCode, output, withoutChange}) => [exitCode, output, withoutChange.exitCode, withoutChange.output]), [[0, 'old\\nnew\\n', 1, 'old\\n']]);
+        """)
+      .withExec(["node", "/check.mjs"])
+      .sync
+    null
+  }
+
+  """
+  Runs `setup` of the implement module for real: as user 1000, on the source without the patch and before there is a key.
+  The agent's side finds what it left in its home, and a project that it didn't touch.
+  """
+  agentSetup: Void @check {
+    let program = """
+      import {existsSync, readFileSync, statSync} from 'node:fs';
+      const home = process.env.HOME;
+      export default async () => ({'seen.json': JSON.stringify({
+        who: readFileSync(home + '/who', 'utf8'),
+        owner: statSync(home + '/who').uid,
+        saw: readFileSync(home + '/saw', 'utf8'),
+        now: readFileSync('/work/a.txt', 'utf8'),
+        made: existsSync('/work/made'),
+      })});
+      """
+    let result = implement.agent(
+      program: directory.withNewFile("p.ts", program).file("p.ts"),
+      task: directory.withNewFile("task", "Do nothing").file("task"),
+      source: directory.withNewFile("a.txt", "old\n"),
+      patch: directory.withNewFile("p", "--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n").file("p"),
+      environment: container.from("alpine:3.22"),
+      setup: "test ! -e /factory/key\nid -u > ~/who\ncp a.txt ~/saw\ntouch made\n",
+      model: "opencode-go/deepseek-v4.1-flash",
+      apiKey: setSecret("not-a-key", "not-a-key"),
+      apiKeyName: "OPENCODE_API_KEY",
+      minutes: 1,
+      maxCost: "1",
+    )
+    container.from("node:26-bookworm-slim")
+      .withFile("/seen.json", result.file("out/seen.json"))
+      .withNewFile("/check.mjs", """
+        import assert from 'node:assert/strict';
+        import {readFileSync} from 'node:fs';
+        assert.deepEqual(JSON.parse(readFileSync('/seen.json', 'utf8')), {who: '1000\\n', owner: 1000, saw: 'old\\n', now: 'new\\n', made: false});
+        """)
+      .withExec(["node", "/check.mjs"])
+      .sync
+    null
+  }
+
+  """
   Starts the implement module for real, in an environment without Node.js or glibc. The key is wrong, so no model answers
   and it must say that it stopped.
   """
