@@ -8,10 +8,11 @@ import {parseArgs} from 'node:util';
 import {call as callModule, nameNow, newRun, type Flags} from '../runs/record.ts';
 import {checkJudges, checkProtected, climb, models, readGoal, toMarkdown, withoutProtected, type Result, type Steps} from './climb.ts';
 
-const usage = 'usage: node climb/run.ts <goal.json> --source <folder> --environment <image> [--out <folder>] [--rounds 5] [--max-cost 10] [--misses 3] [--minutes 30] [--model <pi model>] [--judges <pi model>,...] [--check-judges <pi model>,...] [--api-key env://OPENCODE_API_KEY] [--api-key-name <variable>]';
+const usage = 'usage: node climb/run.ts <goal.json> --source <folder> --environment <image> [--setup <commands>] [--out <folder>] [--rounds 5] [--max-cost 10] [--misses 3] [--minutes 30] [--model <pi model>] [--judges <pi model>,...] [--check-judges <pi model>,...] [--api-key env://OPENCODE_API_KEY] [--api-key-name <variable>]';
 const {values: options, positionals} = parseArgs({allowPositionals: true, options: {
   source: {type: 'string', default: '.'},
   environment: {type: 'string'},
+  setup: {type: 'string'},
   out: {type: 'string'},
   rounds: {type: 'string', default: '5'},
   'max-cost': {type: 'string', default: '10'},
@@ -55,7 +56,7 @@ const steps: Steps = {
     const folder = folderOf(round);
     writeFileSync(join(folder, 'task.md'), task);
     const change = await call('implement', {
-      task: join(folder, 'task.md'), source, patch: patch ?? undefined, environment: options.environment,
+      task: join(folder, 'task.md'), source, patch: patch ?? undefined, environment: options.environment, setup: options.setup,
       checks: goal.checks.join('\n') || undefined, minutes: String(minutes), 'max-cost': String(maxCost),
       model: options.model, 'api-key': options['api-key'], 'api-key-name': options['api-key-name'],
     }, join(folder, 'change'));
@@ -70,7 +71,7 @@ const steps: Steps = {
   async measure({round, patch}) {
     // Dagger runs two equal commands on equal files only once, so each run of the measure gets a number of its own.
     const shows = Array.from({length: 'runs' in goal.better ? goal.better.runs : 1}, (_, i) => (i ? `: ${i + 1}; ${goal.show}` : goal.show));
-    const proof = await call('verify', {source, patch: patch ?? undefined, environment: options.environment, checks: [...goal.checks, ...shows].join('\n')}, join(folderOf(round), 'proof'));
+    const proof = await call('verify', {source, patch: patch ?? undefined, environment: options.environment, setup: options.setup, checks: [...goal.checks, ...shows].join('\n')}, join(folderOf(round), 'proof'));
     const checks: {command: string; passed: boolean; output: string}[] = json(proof, 'verify.json').checks;
     return {
       failed: checks.slice(0, goal.checks.length).filter(({passed}) => !passed).map(({command}) => command),

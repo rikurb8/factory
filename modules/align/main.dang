@@ -26,6 +26,11 @@ type Align {
     """
     environment: Container!,
     """
+    Shell commands that prepare the environment before the agent starts, such as a download that its commands need. They
+    run as user 1000 on the source, and only what they write outside the project is kept.
+    """
+    setup: String! = "",
+    """
     A pi model id.
     """
     model: String! = "opencode-go/deepseek-v4.1-flash",
@@ -52,6 +57,7 @@ type Align {
       source: source,
       session: session,
       environment: environment,
+      setup: setup,
       model: model,
       apiKey: apiKey,
       apiKeyName: apiKeyName,

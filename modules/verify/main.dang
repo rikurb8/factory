@@ -21,8 +21,13 @@ type Verify {
     """
     environment: Container!,
     """
-    Shell commands that must exit with 0, one per line. They share nothing, so each one does its own setup:
-    `npm ci && npm test`.
+    Shell commands that prepare the environment for every check, such as a download. They run once, on the source without
+    the patch, and only what they write outside the project is kept.
+    """
+    setup: String! = "",
+    """
+    Shell commands that must exit with 0, one per line. They share only what `setup` left, so each one does the rest
+    itself: `npm ci && npm test`.
     """
     checks: String!,
     """
@@ -33,9 +38,10 @@ type Verify {
   ): Directory! @cache(policy: FunctionCachePolicy.NEVER) {
     let clean = directory.withDirectory(".", source, exclude: ["**/.git"], gitignore: true)
     let files = if (patch == null) { clean } else { clean.withPatchFile(patch) }
-    let ready = prepare(environment, files)
+    let prepared = afterSetup(environment, clean, setup)
+    let ready = prepare(prepared, files)
     let globs = tests.split("\n").map { line => line.trimSpace }.filter { line => line != "" }
-    let without = prepare(environment, clean.withDirectory(".", files, include: globs))
+    let without = prepare(prepared, clean.withDirectory(".", files, include: globs))
 
     let commands = checks.split("\n").filter { line => line.trimSpace != "" }
     let results = commands.map { check, i =>
@@ -54,6 +60,18 @@ type Verify {
       .withFile("/verify.ts", currentModule.source.file("src/verify.ts"))
       .withExec(["node", "/verify.ts", "/in", "/out"])
       .directory("/out")
+  }
+
+  # The project is only mounted, so what `setup` does to it is not part of the result. Its exec has no `RUN`: Dagger keeps
+  # the result for the same environment, source and commands, and a patch has no part in it.
+  let afterSetup(environment: Container!, clean: Directory!, setup: String!): Container! {
+    if (setup.trimSpace == "") { environment } else {
+      environment
+        .withMountedDirectory("/work", clean)
+        .withWorkdir("/work")
+        .withExec(["sh", "-ec", setup], disableDaggerInDagger: true)
+        .withoutMount("/work")
+    }
   }
 
   let prepare(environment: Container!, files: Directory!): Container! {

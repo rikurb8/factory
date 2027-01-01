@@ -80,5 +80,8 @@ What a revert doesn't undo, such as a data migration or a published package, alw
 - **A test counts if it fails without the change.** `needsTest` asked for a changed test file, and any would do. Two runs of
   `verify` are enough, without one on the source alone: if a check fails with only the tests of a patch and passes with all
   of it, the rest of the patch made the difference, also if the check failed before.
+- **`setup` runs on the source without the patch, and keeps only what is outside the project.** So Dagger can keep its
+  result for every patch on that source, a patch can't change what it leaves, and a check still gets a fresh copy of the
+  files. A cache volume would be faster, but code under test could write into it what a later proof then uses.
 - **`checks` is text with one command per line, not a list.** The Dagger CLI splits lists at commas, so a command with a
   comma became two, and the first could pass.

@@ -85,6 +85,7 @@ Rounds end at the target, at a question of the agent, or at a limit:
 | `--model` | `opencode-go/deepseek-v4.1-flash` | The model that makes the changes |
 | `--judges` | `opencode-go/deepseek-v4.1-flash`, `opencode-go/minimax-m3.1-flash` | The models that judge the rounds |
 | `--check-judges` | `opencode-go/glm-5.4`, `opencode-go/deepseek-v4-pro` | The models that check the result at the end. None of them may be `--model` or one of `--judges`. |
+| `--setup` | | Commands that prepare the environment once, as for [`verify`](../modules/verify/README.md#prepare-the-environment) |
 | `--api-key`, `--api-key-name` | `env://OPENCODE_API_KEY` | As for the modules |
 
 Without `--out` the result goes to a new temporary folder, and the first line printed says where.

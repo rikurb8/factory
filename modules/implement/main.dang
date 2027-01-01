@@ -30,6 +30,11 @@ type Implement {
     """
     environment: Container!,
     """
+    Shell commands that prepare the environment before the agent starts, such as a download that its commands need. They
+    run as user 1000 on the source without the patch, and only what they write outside the project is kept.
+    """
+    setup: String! = "",
+    """
     Shell commands that must exit with 0, one per line. If one fails, the agent gets its output and up to three chances
     to repair it.
     """
@@ -62,6 +67,7 @@ type Implement {
       patch: patch,
       session: session,
       environment: environment,
+      setup: setup,
       options: toJSON({{checks: checks}}),
       model: model,
       apiKey: apiKey,
@@ -108,6 +114,11 @@ type Implement {
     """
     environment: Container!,
     """
+    Shell commands that prepare the environment before the agent starts. They run as user 1000 on the source without the
+    patch, and only what they write outside the project is kept.
+    """
+    setup: String! = "",
+    """
     A pi model id.
     """
     model: String!,
@@ -140,7 +151,7 @@ type Implement {
       maxCost: maxCost,
       keyName: apiKeyName,
     }})
-    let base = environment
+    let base = afterSetup(environment, clean(source), setup)
       .withUser("0")
       .withDirectory("/factory", runtime)
 
@@ -163,6 +174,24 @@ type Implement {
     directory
       .withDirectory("out", done.directory("/out"))
       .withDirectory("work", done.directory("/work"))
+  }
+
+  # `setup` runs as the agent's commands do later: as user 1000, with the same home. The model key is not there yet. The
+  # project is only mounted, so what `setup` does to it is not part of the result. Its exec has no `RUN`: Dagger keeps the
+  # result for the same environment, source and commands.
+  let afterSetup(environment: Container!, files: Directory!, setup: String!): Container! {
+    if (setup.trimSpace == "") { environment } else {
+      environment
+        .withUser("0")
+        .withDirectory("/factory/home", directory, owner: "1000:1000")
+        .withMountedDirectory("/work", files, owner: "1000:1000")
+        .withWorkdir("/work")
+        .withUser("1000:1000")
+        .withEnvVariable("HOME", "/factory/home")
+        .withExec(["sh", "-ec", setup], disableDaggerInDagger: true)
+        .withoutEnvVariable("HOME")
+        .withoutMount("/work")
+    }
   }
 
   # What the agent may see. Not the .git of a repository inside this one either.

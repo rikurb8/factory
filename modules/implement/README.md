@@ -11,6 +11,10 @@ dagger api call -m github.com/rikurb8/factory/modules/implement run \
 
 - `--checks`: one command per line. They run with the agent's files, one after another.
 - `--environment`: an image with the project's tools. It needs no Node.js, and without bash the agent uses `sh`.
+- `--setup`: optional. Commands that prepare the environment before the agent starts, such as `npm ci`, so that it and
+  the checks don't wait for a download each time. They run as user 1000, before the model key is there, and otherwise
+  [as for `verify`](../verify/README.md#prepare-the-environment): once for a version of the source, and only what they
+  write outside the project is kept.
 - `--minutes`: when to stop the agent, 30 by default.
 - `--max-cost`: how many dollars it may spend on the model in this run, 2 by default.
 - `--model` and `--api-key-name`: another [pi](https://github.com/earendil-works/pi) model, and the variable pi reads its
@@ -83,4 +87,4 @@ change with any commit.
   price, or see what a subscription has left. A small bug fix in this repository took 8 minutes and $0.83 with Kimi K3.1
   Pro, the default before DeepSeek V4.1 Flash.
 - If the `dagger` command itself is killed, for example by a CI timeout, there is no patch and no session. Set `--minutes`
-  well below that: starting up, the checks and the diff come on top.
+  well below that: starting up, the setup, the checks and the diff come on top.

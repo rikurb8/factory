@@ -12,6 +12,8 @@ dagger api call -m github.com/rikurb8/factory/modules/align run \
 ```
 
 - `--environment`: an image with the project's tools, so the agent can run and try things.
+- `--setup`: optional. Commands that prepare the environment before the agent starts,
+  [as for `implement`](../implement/README.md).
 - `--minutes` and `--max-cost`: when to stop the agent, 15 minutes and $1 by default.
 - `--model` and `--api-key-name`: another [pi](https://github.com/earendil-works/pi) model, and the variable pi reads its
   provider's key from.
